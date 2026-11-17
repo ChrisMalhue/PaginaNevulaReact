@@ -1,13 +1,21 @@
 import { Caluga } from '../components/atoms/Caluga';
+import { Seo } from '../components/atoms/Seo';
 import Text from '../components/atoms/Text';
 import { Texts } from '../components/molecules/Texts';
 import { beneficios } from '../data/beneficios';
+import { DESCRIPCION_INICIO } from '../config/seo';
+import { jsonLdInicio } from '../logic/seo';
 import videoAniversario from '../assets/videos/video_aniversario.webm';
 import '../styles/pages/Home.css';
 
 function Home() {
   return (
     <>
+      <Seo
+        descripcion={DESCRIPCION_INICIO}
+        ruta="/"
+        jsonLd={jsonLdInicio()}
+      />
       {/* video y texto de bienvenida */}
       <Caluga Component="section" id="quienes" className="presentacion">
         <Caluga className="presentacion-video-box">
@@ -47,4 +55,4 @@ function Home() {
   );
 }
 
-export default Home;
+export default Home;

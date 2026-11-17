@@ -1,5 +1,5 @@
-function Image({ src, alt, className }) {
-  return <img src={src} alt={alt} className={className} />;
+function Image({ src, alt, className, loading }) {
+  return <img src={src} alt={alt} className={className} loading={loading} />;
 }
 
-export default Image;
+export default Image;

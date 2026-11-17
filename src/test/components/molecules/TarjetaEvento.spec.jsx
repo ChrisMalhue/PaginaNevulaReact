@@ -1,4 +1,5 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render as renderBase, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { TarjetaEvento } from '../../../components/molecules/TarjetaEvento';
 
 const eventoProgramado = {
@@ -14,6 +15,9 @@ const eventoProgramado = {
   lineup: ['DJ Uno', 'DJ Dos'],
   genero: 'Techno',
 };
+
+// la tarjeta usa <Link> del router, así que siempre se renderiza dentro de un Router
+const render = (ui) => renderBase(<MemoryRouter>{ui}</MemoryRouter>);
 
 describe('TarjetaEvento (molecule)', () => {
   it('muestra imagen, local, estado y fecha, y el botón "Comprar ticket" solo en eventos Programados con link', () => {
@@ -59,25 +63,21 @@ describe('TarjetaEvento (molecule)', () => {
     expect(onEliminar).toHaveBeenCalledWith(7);
   });
 
-  it('despliega horario, line-up y género con "Ver detalles"; sin esos datos no hay botón', () => {
+  it('"Ver detalles" es un enlace a la página del evento y la tarjeta ya no muestra horario, line-up ni género', () => {
     const { unmount } = render(<TarjetaEvento {...eventoProgramado} />);
-    const boton = screen.getByRole('button', { name: 'Ver detalles' });
-    expect(boton.getAttribute('aria-expanded')).toBe('false');
+    const enlace = screen.getByRole('link', { name: 'Ver detalles del evento en Casa Test' });
+    expect(enlace.textContent).toBe('Ver detalles');
+    expect(enlace.getAttribute('href')).toBe('/eventos/7');
+    // ya no hay dropdown: nada que expandir y nada de esos datos dentro de la tarjeta
+    expect(screen.queryByRole('button', { name: /detalles/i })).toBeNull();
+    expect(screen.queryByText(/Horario/)).toBeNull();
+    expect(screen.queryByText('Line-up')).toBeNull();
     expect(screen.queryByText('DJ Uno')).toBeNull();
-    fireEvent.click(boton);
-    expect(screen.getByRole('button', { name: 'Ocultar detalles' }).getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByText('Horario: 22:00 – 04:00')).toBeTruthy();
-    expect(screen.getByText('Line-up')).toBeTruthy();
-    expect(screen.getByText('DJ Uno')).toBeTruthy();
-    expect(screen.getByText('DJ Dos')).toBeTruthy();
-    expect(screen.getByText('Género de Música: Techno')).toBeTruthy();
+    expect(screen.queryByText(/Género/)).toBeNull();
     unmount();
 
-    const sinDetalles = render(<TarjetaEvento id={8} imagen="x.jpg" alt="Sin detalles" local="Club" estado="Finalizado" />);
-    expect(screen.queryByRole('button', { name: 'Ver detalles' })).toBeNull();
-    sinDetalles.unmount();
-
-    render(<TarjetaEvento id={9} imagen="x.jpg" alt="Solo género" local="Club" estado="Finalizado" genero="House" />);
-    expect(screen.getByRole('button', { name: 'Ver detalles' })).toBeTruthy();
+    // el enlace aparece siempre, aunque el evento no tenga horario, line-up ni género
+    render(<TarjetaEvento id={8} imagen="x.jpg" alt="Sin detalles" local="Club" estado="Finalizado" />);
+    expect(screen.getByRole('link', { name: 'Ver detalles del evento en Club' }).getAttribute('href')).toBe('/eventos/8');
   });
 });

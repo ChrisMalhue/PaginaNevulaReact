@@ -1,12 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Caluga } from '../components/atoms/Caluga';
 import Text from '../components/atoms/Text';
+import { Seo } from '../components/atoms/Seo';
 import { List } from '../components/atoms/List';
 import { ListItem } from '../components/atoms/ListItem';
 import { TarjetaEvento } from '../components/molecules/TarjetaEvento';
 import { FormularioEvento } from '../components/organisms/FormularioEvento';
 import { comoTrabajamos } from '../data/comoTrabajamos';
-import { eventos } from '../data/eventos';
+import { useEventos } from '../context/EventosContext';
 import { estaLogueado, obtenerUsuarioActivo, esAdmin } from '../logic/sesion';
 import { esProximo } from '../logic/fechasEventos';
 import { obtenerRecordatorios, guardarRecordatorios } from '../logic/recordatorios';
@@ -18,7 +20,8 @@ function Eventos() {
   const logueado = estaLogueado();
   const usuario = obtenerUsuarioActivo();
 
-  const [listaEventos, setListaEventos] = useState(eventos);
+  // la lista vive en el context para que la página de detalle vea los mismos eventos
+  const { eventos: listaEventos, agregarEvento, eliminarEvento: quitarEvento, actualizarEvento } = useEventos();
   // evento que el admin está editando en el formulario (null = el formulario agrega uno nuevo)
   const [eventoEditando, setEventoEditando] = useState(null);
   // los recordatorios son por usuario: solo se cargan los de quien tiene la sesión iniciada
@@ -26,13 +29,16 @@ function Eventos() {
     logueado ? obtenerRecordatorios(usuario) : []
   );
 
-  // el evento nuevo queda primero
-  const agregarEvento = (nuevo) => setListaEventos((prev) => [nuevo, ...prev]);
+  // al volver desde el detalle (/eventos#fotos) el router no baja solo hasta la sección
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash]);
 
   // solo el admin puede borrar eventos
   const admin = esAdmin();
   const eliminarEvento = (id) => {
-    setListaEventos((prev) => prev.filter((evento) => evento.id !== id));
+    quitarEvento(id);
     // Si justo se estaba editando el evento que se borró, se cierra la edición
     if (eventoEditando?.id === id) setEventoEditando(null);
   };
@@ -43,7 +49,7 @@ function Eventos() {
     document.getElementById('agregar-evento')?.scrollIntoView({ behavior: 'smooth' });
   };
   const guardarEdicion = (editado) => {
-    setListaEventos((prev) => prev.map((evento) => (evento.id === editado.id ? editado : evento)));
+    actualizarEvento(editado);
     setEventoEditando(null);
   };
 
@@ -65,6 +71,11 @@ function Eventos() {
 
   return (
     <>
+      <Seo
+        titulo="Eventos y fiestas"
+        descripcion="Galería de eventos de Nevula: revisa fechas, lugares, horarios y line-up de nuestras fiestas de música electrónica en Santiago."
+        ruta="/eventos"
+      />
       {/* Cómo trabajamos */}
       <Caluga Component="section" id="trabajamos" className="como-trabajamos">
         <Caluga className="como-trabajamos-caja">
@@ -84,7 +95,7 @@ function Eventos() {
 
       {/* Galería de eventos */}
       <Caluga Component="section" id="fotos" className="galeria-eventos">
-        <Text variant="h2" className="galeria-eventos-titulo">Galería de eventos</Text>
+        <Text variant="h1" className="h2 galeria-eventos-titulo">Galería de eventos</Text>
         <Caluga className="galeria-eventos-grid">
           {listaEventos.map((evento) => (
             <TarjetaEvento

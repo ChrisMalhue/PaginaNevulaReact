@@ -52,7 +52,7 @@ describe('FormularioEvento (organism)', () => {
       local: 'Club Test',
       estado: 'Finalizado',
       imagen: 'https://imagenes.test/foto.jpg',
-      alt: 'Evento en Club Test',
+      alt: 'Afiche del evento de Nevula en Club Test',
       fecha: '2025-06-21',
       horaInicio: '22:00',
       horaTermino: '04:00',

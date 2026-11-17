@@ -9,7 +9,7 @@ import '../../styles/components/organisms/Footer.css';
 export function Footer({ logo, enlaces = [], contactos = [], redes = [] }) {
   return (
     <Caluga Component="footer" className="footer">
-      <Image src={logo} alt="Nebula" className="footer-logo" />
+      <Image src={logo} alt="Nevula" className="footer-logo" />
 
       <Caluga className="footer-help">
         <Text variant="h3" className="footer-title">¿Necesitas ayuda?</Text>
@@ -40,4 +40,4 @@ export function Footer({ logo, enlaces = [], contactos = [], redes = [] }) {
       </Caluga>
     </Caluga>
   );
-}
+}

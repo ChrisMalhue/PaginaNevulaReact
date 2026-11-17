@@ -24,4 +24,10 @@ describe('Login (page)', () => {
     expect(screen.getByRole('tab', { name: 'Registrarse' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByLabelText('Repetir contraseña')).toBeTruthy();
   });
-});
+
+  it('pide a Google no indexar la página de cuenta', () => {
+    render(<Login />);
+    expect(document.title).toBe('Mi cuenta | Nevula');
+    expect(document.head.querySelector('meta[name="robots"]').getAttribute('content')).toBe('noindex, nofollow');
+  });
+});

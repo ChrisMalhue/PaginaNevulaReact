@@ -22,4 +22,18 @@ describe('Home (page)', () => {
     expect(container.querySelectorAll('.tarjeta').length).toBe(beneficios.length);
     expect(screen.getByText(beneficios[0].titulo)).toBeTruthy();
   });
-});
+
+  it('pone el título y la descripción de la portada y pide indexarla', () => {
+    render(<Home />);
+    expect(document.title).toBe('Nevula | DJs de música electrónica en Chile');
+    expect(document.head.querySelector('meta[name="description"]').getAttribute('content')).toContain('DJs de música electrónica');
+    expect(document.head.querySelector('meta[name="robots"]').getAttribute('content')).toBe('index, follow');
+  });
+
+  it('incluye los datos estructurados del sitio y del grupo', () => {
+    render(<Home />);
+    const script = document.head.querySelector('script[type="application/ld+json"]');
+    const tipos = JSON.parse(script.textContent)['@graph'].map((nodo) => nodo['@type']);
+    expect(tipos).toEqual(['WebSite', 'MusicGroup']);
+  });
+});

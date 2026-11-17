@@ -18,7 +18,7 @@ describe('Footer (organism)', () => {
   it('renderiza el logo y el título de ayuda dentro de un footer', () => {
     const { container } = render(<Footer {...props} />);
     expect(container.querySelector('footer')).toBeTruthy();
-    expect(screen.getByAltText('Nebula')).toBeTruthy();
+    expect(screen.getByAltText('Nevula')).toBeTruthy();
     expect(screen.getByText('¿Necesitas ayuda?')).toBeTruthy();
   });
 
@@ -36,4 +36,4 @@ describe('Footer (organism)', () => {
     expect(enlace.getAttribute('href')).toBe('https://instagram.com/test');
     expect(enlace.getAttribute('target')).toBe('_blank');
   });
-});
+});

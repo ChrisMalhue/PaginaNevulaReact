@@ -1,9 +1,5 @@
-import { useState } from 'react';
-import { Collapse } from 'react-bootstrap';
+import { Link as RouterLink } from 'react-router-dom';
 import { Caluga } from '../atoms/Caluga';
-import Text from '../atoms/Text';
-import { List } from '../atoms/List';
-import { ListItem } from '../atoms/ListItem';
 import Image from '../atoms/Image';
 import Button from '../atoms/Button';
 import { FaBell, FaRegBell } from 'react-icons/fa6';
@@ -19,20 +15,11 @@ export function TarjetaEvento({
   estado,
   fecha,
   link,
-  horaInicio,
-  horaTermino,
-  lineup = [],
-  genero,
   recordatorioActivo = false,
   onToggleRecordatorio,
   onEditar,
   onEliminar,
 }) {
-  // los detalles de evento se despliegan dentro de la tarjeta
-  const [detallesAbiertos, setDetallesAbiertos] = useState(false);
-  // si no hay detalle, no hay botón
-  const tieneDetalles = Boolean(horaInicio || lineup.length > 0 || genero);
-  const idDetalles = `evento-detalles-${id}`;
   // el botón de compra solo aparece si el evento está programado y si tiene link
   const mostrarBoton = estado === 'Programado' && link;
   // la campanita solo aparece en eventos que estén programados
@@ -70,47 +57,16 @@ export function TarjetaEvento({
           {recordatorioActivo ? <FaBell /> : <FaRegBell />}
         </Button>
       )}
-      <Image src={imagen} alt={alt} className="evento-imagen" />
+      <Image src={imagen} alt={alt} className="evento-imagen" loading="lazy" />
       <Texts items={datos} />
-      {tieneDetalles && (
-        <>
-          <Button
-            type="button"
-            variant="outline-light"
-            size="sm"
-            className="evento-detalle-boton"
-            onClick={() => setDetallesAbiertos((abierto) => !abierto)}
-            aria-expanded={detallesAbiertos}
-            aria-controls={idDetalles}
-          >
-            {detallesAbiertos ? 'Ocultar detalles' : 'Ver detalles'}
-          </Button>
-          <Collapse in={detallesAbiertos} unmountOnExit>
-            <div id={idDetalles} className="evento-detalles">
-              {horaInicio && horaTermino && (
-                <Text variant="p" className="evento-detalle-horario">
-                  Horario: {horaInicio} – {horaTermino}
-                </Text>
-              )}
-              {lineup.length > 0 && (
-                <>
-                  <Text variant="p" className="evento-detalle-titulo">Line-up</Text>
-                  <List className="evento-lineup">
-                    {lineup.map((dj) => (
-                      <ListItem key={dj}>{dj}</ListItem>
-                    ))}
-                  </List>
-                </>
-              )}
-              {genero && (
-                <Text variant="p" className="evento-detalle-horario">
-                  Género de Música: {genero}
-                </Text>
-              )}
-            </div>
-          </Collapse>
-        </>
-      )}
+      {/* el detalle completo (horario, line-up, género) vive en su propia página */}
+      <RouterLink
+        to={`/eventos/${id}`}
+        className="btn btn-outline-light btn-sm evento-detalle-boton"
+        aria-label={`Ver detalles del evento en ${local}`}
+      >
+        Ver detalles
+      </RouterLink>
       {mostrarBoton && (
         <Button href={link} target="_blank" rel="noopener noreferrer" className="evento-boton">
           Comprar ticket
@@ -146,4 +102,4 @@ export function TarjetaEvento({
       )}
     </Caluga>
   );
-}
+}

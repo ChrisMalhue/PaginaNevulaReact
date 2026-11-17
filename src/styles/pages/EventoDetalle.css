@@ -1,0 +1,125 @@
+.evento-detalle {
+  background: #16161a;
+  padding: 3rem 3rem 4rem;
+  min-height: 70vh;
+}
+
+.evento-detalle-contenido {
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.evento-detalle-volver {
+  display: inline-block;
+  margin-bottom: 1.5rem;
+  color: #c9a6ff;
+  text-decoration: none;
+}
+
+.evento-detalle-volver:hover {
+  color: #fff;
+  text-decoration: underline;
+}
+
+.evento-detalle-caja {
+  display: grid;
+  grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+  gap: 2.5rem;
+  align-items: start;
+  background: #202024;
+  border-radius: 24px;
+  padding: 2.5rem;
+  color: #c9c9d1;
+}
+
+.evento-detalle-imagen {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  border-radius: 16px;
+}
+
+.evento-detalle-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.25rem;
+}
+
+.evento-detalle-titulo {
+  margin: 0;
+  color: #fff;
+}
+
+.evento-detalle .evento-detalle-comprar {
+  --bs-btn-color: #fff;
+  --bs-btn-bg: #300020;
+  --bs-btn-border-color: #300020;
+  --bs-btn-hover-color: #fff;
+  --bs-btn-hover-bg: #5c003d;
+  --bs-btn-hover-border-color: #5c003d;
+  --bs-btn-active-bg: #5c003d;
+  --bs-btn-active-border-color: #5c003d;
+  border-radius: 20px;
+  padding: 0.6rem 1.5rem;
+  transition: background 0.3s ease;
+}
+
+.evento-detalle-bloque {
+  width: 100%;
+}
+
+.evento-detalle-etiqueta {
+  margin: 0 0 0.35rem;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #c9a6ff;
+}
+
+.evento-detalle-valor {
+  margin: 0;
+  font-size: 1.35rem;
+  color: #fff;
+}
+
+.evento-detalle-lineup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.evento-detalle-dj {
+  padding: 0.35rem 0.9rem;
+  border-radius: 20px;
+  background: #2a1a3a;
+  color: #fff;
+  font-size: 1.05rem;
+}
+
+.evento-detalle-vacio {
+  text-align: center;
+  color: #c9c9d1;
+}
+
+@media (max-width: 768px) {
+  .evento-detalle { padding: 2rem 1.5rem 3rem; }
+  .evento-detalle-caja {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1.5rem;
+    gap: 1.5rem;
+  }
+  .evento-detalle-imagen { max-width: 400px; justify-self: center; }
+  .evento-detalle-titulo { font-size: 1.75rem; }
+  .evento-detalle-valor { font-size: 1.15rem; }
+}
+
+@media (max-width: 576px) {
+  .evento-detalle { padding: 1.5rem 1rem 2.5rem; }
+  .evento-detalle-caja { padding: 1.25rem 1rem; border-radius: 20px; }
+  .evento-detalle-dj { font-size: 0.95rem; }
+}

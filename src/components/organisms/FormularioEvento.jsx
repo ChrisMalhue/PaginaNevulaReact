@@ -59,7 +59,7 @@ export function FormularioEvento({ onAgregar, eventoEditando, onGuardar, onCance
     const evento = {
       id: editando ? eventoEditando.id : Date.now(),
       imagen: valores.imagen.trim(),
-      alt: `Evento en ${local}`,
+      alt: `Afiche del evento de Nevula en ${local}`,
       local,
       estado: valores.estado,
       // el link de entradas solo existe en los eventos programados
@@ -138,4 +138,4 @@ export function FormularioEvento({ onAgregar, eventoEditando, onGuardar, onCance
       </Caluga>
     </Caluga>
   );
-}
+}
