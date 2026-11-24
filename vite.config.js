@@ -51,6 +51,10 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), seoPlugin(siteUrl)],
     // disponible en el código como __SITE_URL__ (ver src/config/seo.js)
-    define: { __SITE_URL__: JSON.stringify(siteUrl) },
+    define: {
+      __SITE_URL__: JSON.stringify(siteUrl),
+      // dirección del back (VITE_API_URL en .env), sin "/" final
+      __API_URL__: JSON.stringify((loadEnv(mode, process.cwd(), 'VITE_').VITE_API_URL || 'http://localhost:8080').replace(/\/+$/, '')),
+    },
   }
 })

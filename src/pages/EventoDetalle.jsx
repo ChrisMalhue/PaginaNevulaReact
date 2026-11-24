@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Link as RouterLink, useParams } from 'react-router-dom';
+import { Spinner } from 'react-bootstrap';
 import { Caluga } from '../components/atoms/Caluga';
 import Text from '../components/atoms/Text';
 import { List } from '../components/atoms/List';
@@ -16,13 +17,42 @@ const VOLVER = '/eventos#fotos';
 
 function EventoDetalle() {
   const { id } = useParams();
-  const { eventos } = useEventos();
+  const { eventos, cargando, error, recargar } = useEventos();
   const evento = eventos.find((e) => String(e.id) === id);
 
   // al navegar desde la galería el router mantiene el scroll: se vuelve arriba
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [id]);
+
+  // al entrar directo por URL, los eventos aún están llegando del back
+  if (cargando) {
+    return (
+      <Caluga Component="section" className="evento-detalle" data-bs-theme="dark">
+        <Caluga className="evento-detalle-contenido evento-detalle-vacio" role="status" aria-live="polite">
+          <Spinner animation="border" className="mb-3" />
+          <Text variant="p">Cargando evento… Si el servidor estaba en reposo, puede tardar unos segundos.</Text>
+        </Caluga>
+      </Caluga>
+    );
+  }
+
+  if (!evento && error) {
+    return (
+      <Caluga Component="section" className="evento-detalle" data-bs-theme="dark">
+        <Caluga className="evento-detalle-contenido evento-detalle-vacio" role="alert">
+          <Text variant="h1" className="evento-detalle-titulo">No se pudo conectar con el servidor</Text>
+          <Text variant="p">{error}</Text>
+          <Button type="button" className="evento-detalle-comprar mb-3" onClick={recargar}>
+            Reintentar
+          </Button>
+          <div>
+            <RouterLink to={VOLVER} className="evento-detalle-volver">← Volver a la galería</RouterLink>
+          </div>
+        </Caluga>
+      </Caluga>
+    );
+  }
 
   if (!evento) {
     return (
@@ -39,7 +69,7 @@ function EventoDetalle() {
 
   const { imagen, alt, local, estado, fecha, link, horaInicio, horaTermino, lineup = [], genero } = evento;
   // mismo criterio que la tarjeta: solo se compra si está programado y tiene link
-  const mostrarBoton = estado === 'Programado' && link;
+  const mostrarBoton = (estado === 'Programado' || estado === 'Hoy') && link;
 
   return (
     <Caluga Component="section" className="evento-detalle" data-bs-theme="dark">

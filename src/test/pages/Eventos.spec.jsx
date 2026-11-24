@@ -81,4 +81,94 @@ describe('Eventos (page)', () => {
     expect(document.title).toBe('Eventos y fiestas | Nevula');
     expect(document.head.querySelector('meta[name="robots"]').getAttribute('content')).toBe('index, follow');
   });
+
+  it('muestra mensaje de carga mientras espera respuesta de la API y luego pinta los eventos', async () => {
+    let resolverFetch;
+    spyOn(window, 'fetch').and.returnValue(new Promise((res) => { resolverFetch = res; }));
+
+    renderBase(
+      <MemoryRouter>
+        <EventosProvider cargarDesdeApi>
+          <Eventos />
+        </EventosProvider>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Cargando eventos…')).toBeTruthy();
+
+    const responderJson = (data) =>
+      Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(data) });
+
+    window.fetch.and.callFake((url) => {
+      if (url.endsWith('/api/djs-evento')) return responderJson({ _embedded: { djsEvento: [] } });
+      return responderJson({
+        _embedded: {
+          eventos: [{
+            id: 99,
+            fecha: '2099-10-10',
+            horaInicio: '22:00:00',
+            horaFin: '04:00:00',
+            local: { nombre: 'Club API' },
+            estado: { nombre: 'Programado' },
+            imagen: { url: 'https://imagenes.test/api.jpg', descripcion: 'Afiche Club API' },
+          }],
+        },
+      });
+    });
+
+    // desencadena la segunda llamada simulando reintento tras fallo o resolución inicial
+    resolverFetch({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({
+        _embedded: {
+          eventos: [{
+            id: 99,
+            fecha: '2099-10-10',
+            horaInicio: '22:00:00',
+            horaFin: '04:00:00',
+            local: { nombre: 'Club API' },
+            estado: { nombre: 'Programado' },
+            imagen: { url: 'https://imagenes.test/api.jpg', descripcion: 'Afiche Club API' },
+          }],
+        },
+      }),
+    });
+
+    expect(await screen.findByText('Local: Club API')).toBeTruthy();
+    expect(screen.queryByText('Cargando eventos…')).toBeNull();
+  });
+
+  it('muestra error y permite reintentar cuando falla la conexión sin caché', async () => {
+    spyOn(window, 'fetch').and.returnValue(Promise.reject(new TypeError('Failed to fetch')));
+
+    renderBase(
+      <MemoryRouter>
+        <EventosProvider cargarDesdeApi>
+          <Eventos />
+        </EventosProvider>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('No se pudo conectar con el servidor')).toBeTruthy();
+
+    window.fetch.and.returnValue(Promise.resolve({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({
+        _embedded: {
+          eventos: [{
+            id: 100,
+            fecha: '2099-11-11',
+            local: { nombre: 'Club Reintento' },
+            estado: { nombre: 'Programado' },
+            imagen: { url: 'https://imagenes.test/reintento.jpg' },
+          }],
+        },
+      }),
+    }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('Local: Club Reintento')).toBeTruthy();
+  });
 });

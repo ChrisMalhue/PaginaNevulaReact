@@ -11,8 +11,9 @@ export function formatearFecha(fecha) {
   return `${dia}/${mes}/${anio}`;
 }
 
-// un evento es próximo si está Programado y su fecha no ha pasado
+// un evento es próximo si es Hoy o está Programado y su fecha no ha pasado
 export function esProximo({ estado, fecha }) {
+  if (estado === 'Hoy') return true;
   if (estado !== 'Programado') return false;
   if (!fecha) return true;
   const hoy = new Date();

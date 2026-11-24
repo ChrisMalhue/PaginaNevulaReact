@@ -17,7 +17,7 @@ function App() {
   return (
     <>
       <NavBar />
-      <EventosProvider>
+      <EventosProvider cargarDesdeApi>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/eventos" element={<Eventos />} />

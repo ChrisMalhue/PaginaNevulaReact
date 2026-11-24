@@ -1,1 +1,1 @@
-export const estadosEvento = ['Programado', 'Finalizado'];
+export const estadosEvento = ['Programado', 'Hoy', 'Finalizado', 'Cancelado'];

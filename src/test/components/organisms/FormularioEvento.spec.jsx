@@ -111,4 +111,16 @@ describe('FormularioEvento (organism)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     expect(onCancelar).toHaveBeenCalledTimes(1);
   });
+
+  it('soporta los 4 estados del backend (Programado, Hoy, Finalizado, Cancelado)', () => {
+    render(<FormularioEvento onAgregar={() => {}} />);
+    const opciones = Array.from(screen.getByLabelText('Estado').options).map((o) => o.value);
+    expect(opciones).toEqual(['Programado', 'Hoy', 'Finalizado', 'Cancelado']);
+
+    escribir('Estado', 'Hoy');
+    expect(screen.getByLabelText('Link para comprar entradas').disabled).toBeFalse();
+
+    escribir('Estado', 'Cancelado');
+    expect(screen.getByLabelText('Link para comprar entradas').disabled).toBeTrue();
+  });
 });

@@ -131,3 +131,68 @@
     margin-right: 0;
   }
 }
+
+.galeria-eventos-estado {
+  max-width: 560px;
+  margin: 0 auto 2rem;
+  background: #202024;
+  border-radius: 20px;
+  padding: 2rem 1.5rem;
+  text-align: center;
+  color: #c9c9d1;
+}
+
+.galeria-eventos-spinner {
+  color: #c9a6ff;
+  margin-bottom: 1rem;
+}
+
+.galeria-eventos-estado-titulo {
+  color: #fff;
+  font-size: 1.15rem;
+  font-weight: 600;
+  margin-bottom: 0.4rem;
+}
+
+.galeria-eventos-estado-detalle {
+  color: #9a9aa6;
+  margin-bottom: 0;
+}
+
+.galeria-eventos-error .galeria-eventos-estado-detalle {
+  margin-bottom: 1.25rem;
+}
+
+.galeria-eventos-aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem 1rem;
+  max-width: 760px;
+  margin: 0 auto 2rem;
+  padding: 0.85rem 1.25rem;
+  background: #202024;
+  border: 1px solid #3a3a42;
+  border-radius: 16px;
+}
+
+.galeria-eventos-aviso-texto {
+  color: #c9c9d1;
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.galeria-eventos .galeria-eventos-reintentar {
+  --bs-btn-color: #fff;
+  --bs-btn-bg: #300020;
+  --bs-btn-border-color: #300020;
+  --bs-btn-hover-color: #fff;
+  --bs-btn-hover-bg: #5c003d;
+  --bs-btn-hover-border-color: #5c003d;
+  --bs-btn-active-bg: #5c003d;
+  --bs-btn-active-border-color: #5c003d;
+  border-radius: 20px;
+  padding: 0.45rem 1.25rem;
+  transition: background 0.3s ease;
+}

@@ -21,7 +21,7 @@ export function TarjetaEvento({
   onEliminar,
 }) {
   // el botón de compra solo aparece si el evento está programado y si tiene link
-  const mostrarBoton = estado === 'Programado' && link;
+  const mostrarBoton = (estado === 'Programado' || estado === 'Hoy') && link;
   // la campanita solo aparece en eventos que estén programados
   const mostrarCampana = onToggleRecordatorio && esProximo({ estado, fecha });
   const textoCampana = recordatorioActivo ? 'Quitar recordatorio' : 'Recordarme este evento';

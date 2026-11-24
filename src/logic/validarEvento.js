@@ -12,7 +12,7 @@ export const valoresIniciales = {
   lineup: '',
 };
 
-const esUrl = (texto) => /^https?:\/\/\S+$/i.test(texto.trim());
+const esUrl = (texto) => /^https:\/\/\S+$/i.test(texto.trim());
 const esHora = (texto) => /^([01]\d|2[0-3]):[0-5]\d$/.test(texto);
 
 const MAX_ARTISTAS = 30;
@@ -31,7 +31,7 @@ export function parsearLineup(texto = '') {
     });
 }
 
-export function validarEvento(valores, { imagenOriginal } = {}) {
+export function validarEvento(valores, { imagenOriginal, modoApi = false } = {}) {
   const errores = {};
   const esProgramado = valores.estado === 'Programado';
 
@@ -44,7 +44,7 @@ export function validarEvento(valores, { imagenOriginal } = {}) {
   if (!valores.imagen.trim()) {
     errores.imagen = 'El link de la imagen es obligatorio.';
   } else if (valores.imagen.trim() !== imagenOriginal && !esUrl(valores.imagen)) {
-    errores.imagen = 'Pega un link válido que empiece con http:// o https://';
+    errores.imagen = 'Pega un link válido que empiece con https://';
   }
 
   if (esProgramado) {
@@ -61,18 +61,30 @@ export function validarEvento(valores, { imagenOriginal } = {}) {
     if (!valores.link.trim()) {
       errores.link = 'Los eventos programados necesitan un link de entradas.';
     } else if (!esUrl(valores.link)) {
-      errores.link = 'Pega un link válido que empiece con http:// o https://';
+      errores.link = 'Pega un link válido que empiece con https://';
+    }
+  } else {
+    if (modoApi && !valores.fecha) {
+      errores.fecha = 'La fecha es obligatoria.';
+    }
+    if (valores.estado === 'Hoy' && valores.link.trim() && !esUrl(valores.link)) {
+      errores.link = 'Pega un link válido que empiece con https://';
     }
   }
 
   const horaInicio = valores.horaInicio.trim();
   const horaTermino = valores.horaTermino.trim();
-  if (horaInicio && !esHora(horaInicio)) {
+  if (modoApi && !horaInicio) {
+    errores.horaInicio = 'La hora de inicio es obligatoria.';
+  } else if (horaInicio && !esHora(horaInicio)) {
     errores.horaInicio = 'Usa el formato HH:MM, ej: 22:00.';
   } else if (!horaInicio && horaTermino) {
     errores.horaInicio = 'Indica también la hora de inicio.';
   }
-  if (horaTermino && !esHora(horaTermino)) {
+
+  if (modoApi && !horaTermino) {
+    errores.horaTermino = 'La hora de término es obligatoria.';
+  } else if (horaTermino && !esHora(horaTermino)) {
     errores.horaTermino = 'Usa el formato HH:MM, ej: 04:00.';
   } else if (horaInicio && !horaTermino) {
     errores.horaTermino = 'Indica también la hora de término.';

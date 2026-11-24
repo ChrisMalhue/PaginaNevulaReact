@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { Spinner } from 'react-bootstrap';
 import { Caluga } from '../components/atoms/Caluga';
+import Button from '../components/atoms/Button';
 import Text from '../components/atoms/Text';
 import { Seo } from '../components/atoms/Seo';
 import { List } from '../components/atoms/List';
@@ -21,7 +23,15 @@ function Eventos() {
   const usuario = obtenerUsuarioActivo();
 
   // la lista vive en el context para que la página de detalle vea los mismos eventos
-  const { eventos: listaEventos, agregarEvento, eliminarEvento: quitarEvento, actualizarEvento } = useEventos();
+  const {
+    eventos: listaEventos,
+    cargando,
+    error,
+    recargar,
+    agregarEvento,
+    eliminarEvento: quitarEvento,
+    actualizarEvento,
+  } = useEventos();
   // evento que el admin está editando en el formulario (null = el formulario agrega uno nuevo)
   const [eventoEditando, setEventoEditando] = useState(null);
   // los recordatorios son por usuario: solo se cargan los de quien tiene la sesión iniciada
@@ -37,10 +47,14 @@ function Eventos() {
 
   // solo el admin puede borrar eventos
   const admin = esAdmin();
-  const eliminarEvento = (id) => {
-    quitarEvento(id);
-    // Si justo se estaba editando el evento que se borró, se cierra la edición
-    if (eventoEditando?.id === id) setEventoEditando(null);
+  const eliminarEvento = async (id) => {
+    try {
+      await quitarEvento(id);
+      // Si justo se estaba editando el evento que se borró, se cierra la edición
+      if (eventoEditando?.id === id) setEventoEditando(null);
+    } catch (err) {
+      window.alert(err?.message || 'No se pudo eliminar el evento.');
+    }
   };
 
   // editar: el formulario de abajo se carga con el evento elegido (solo admin)
@@ -48,8 +62,8 @@ function Eventos() {
     setEventoEditando(listaEventos.find((evento) => evento.id === id) || null);
     document.getElementById('agregar-evento')?.scrollIntoView({ behavior: 'smooth' });
   };
-  const guardarEdicion = (editado) => {
-    actualizarEvento(editado);
+  const guardarEdicion = async (editado) => {
+    await actualizarEvento(editado);
     setEventoEditando(null);
   };
 
@@ -96,18 +110,63 @@ function Eventos() {
       {/* Galería de eventos */}
       <Caluga Component="section" id="fotos" className="galeria-eventos">
         <Text variant="h1" className="h2 galeria-eventos-titulo">Galería de eventos</Text>
-        <Caluga className="galeria-eventos-grid">
-          {listaEventos.map((evento) => (
-            <TarjetaEvento
-              key={evento.id}
-              {...evento}
-              recordatorioActivo={recordatorios.includes(evento.id)}
-              onToggleRecordatorio={toggle}
-              onEditar={admin ? iniciarEdicion : undefined}
-              onEliminar={admin ? eliminarEvento : undefined}
-            />
-          ))}
-        </Caluga>
+
+        {cargando && listaEventos.length === 0 && (
+          <Caluga className="galeria-eventos-estado" role="status" aria-live="polite">
+            <Spinner animation="border" className="galeria-eventos-spinner" />
+            <Text variant="p" className="galeria-eventos-estado-titulo">Cargando eventos…</Text>
+            <Text variant="p" className="galeria-eventos-estado-detalle">
+              Si el servidor estaba en reposo, esto puede tardar hasta 1 minuto la primera vez.
+            </Text>
+          </Caluga>
+        )}
+
+        {!cargando && error && listaEventos.length === 0 && (
+          <Caluga className="galeria-eventos-estado galeria-eventos-error" role="alert">
+            <Text variant="p" className="galeria-eventos-estado-titulo">
+              No se pudo conectar con el servidor
+            </Text>
+            <Text variant="p" className="galeria-eventos-estado-detalle">{error}</Text>
+            <Button type="button" className="galeria-eventos-reintentar" onClick={recargar}>
+              Reintentar
+            </Button>
+          </Caluga>
+        )}
+
+        {!cargando && !error && listaEventos.length === 0 && (
+          <Caluga className="galeria-eventos-estado">
+            <Text variant="p" className="galeria-eventos-estado-detalle">
+              Aún no hay eventos publicados.
+            </Text>
+          </Caluga>
+        )}
+
+        {listaEventos.length > 0 && (
+          <>
+            {error && (
+              <Caluga className="galeria-eventos-aviso" role="status">
+                <Text variant="p" className="galeria-eventos-aviso-texto">
+                  Mostrando eventos guardados. No se pudo actualizar desde el servidor.
+                </Text>
+                <Button type="button" className="galeria-eventos-reintentar" onClick={recargar}>
+                  Reintentar
+                </Button>
+              </Caluga>
+            )}
+            <Caluga className="galeria-eventos-grid">
+              {listaEventos.map((evento) => (
+                <TarjetaEvento
+                  key={evento.id}
+                  {...evento}
+                  recordatorioActivo={recordatorios.includes(evento.id)}
+                  onToggleRecordatorio={toggle}
+                  onEditar={admin ? iniciarEdicion : undefined}
+                  onEliminar={admin ? eliminarEvento : undefined}
+                />
+              ))}
+            </Caluga>
+          </>
+        )}
 
         {/* Mis recordatorios: solo con sesión iniciada */}
         {toggle && (

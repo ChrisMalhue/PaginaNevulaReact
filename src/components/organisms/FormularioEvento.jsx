@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { Form } from 'react-bootstrap';
 import { Caluga } from '../atoms/Caluga';
 import Text from '../atoms/Text';
 import Button from '../atoms/Button';
 import { CampoFormulario } from '../molecules/CampoFormulario';
+import { EventosContext } from '../../context/EventosContext';
 import { estadosEvento } from '../../data/estadosEvento';
 import { valoresIniciales, validarEvento, parsearLineup } from '../../logic/validarEvento';
 import { hoyISO } from '../../logic/fechasEventos';
@@ -22,20 +23,36 @@ const valoresDesdeEvento = (evento) => ({
   lineup: (evento.lineup || []).join('\n'),
 });
 
+function mensajeErrorApi(error) {
+  const campos = error?.detalle?.campos;
+  if (campos && typeof campos === 'object') {
+    const lista = Object.values(campos).filter(Boolean);
+    if (lista.length > 0) return lista.join(' ');
+  }
+  return error?.message || 'No se pudo guardar el evento en el servidor.';
+}
+
 // sirve para agregar y para editar.
 // al cambiar de evento a editar, el padre cambia la key del formulario y se reinicia solo.
 export function FormularioEvento({ onAgregar, eventoEditando, onGuardar, onCancelar }) {
+  const contextoEventos = useContext(EventosContext);
+  const modoApi = Boolean(contextoEventos?.cargarDesdeApi);
+
   const editando = Boolean(eventoEditando);
   const [valores, setValores] = useState(() =>
     editando ? valoresDesdeEvento(eventoEditando) : valoresIniciales
   );
   const [errores, setErrores] = useState({});
+  const [guardando, setGuardando] = useState(false);
+  const [errorServidor, setErrorServidor] = useState(null);
 
   const esProgramado = valores.estado === 'Programado';
+  const admiteLink = esProgramado || valores.estado === 'Hoy';
 
   const manejarCambio = (e) => {
     const { name, value } = e.target;
     setValores((prev) => ({ ...prev, [name]: value }));
+    setErrorServidor(null);
     // al cambiar el estado, la fecha y el link cambian de reglas y limpiamos errores
     if (name === 'estado') {
       setErrores({});
@@ -44,10 +61,14 @@ export function FormularioEvento({ onAgregar, eventoEditando, onGuardar, onCance
     }
   };
 
-  const agregarEvento = (e) => {
+  const agregarEvento = async (e) => {
     e.preventDefault();
+    if (guardando) return;
 
-    const nuevosErrores = validarEvento(valores, { imagenOriginal: eventoEditando?.imagen });
+    const nuevosErrores = validarEvento(valores, {
+      imagenOriginal: eventoEditando?.imagen,
+      modoApi,
+    });
     if (Object.keys(nuevosErrores).length > 0) {
       setErrores(nuevosErrores);
       return;
@@ -62,24 +83,38 @@ export function FormularioEvento({ onAgregar, eventoEditando, onGuardar, onCance
       alt: `Afiche del evento de Nevula en ${local}`,
       local,
       estado: valores.estado,
-      // el link de entradas solo existe en los eventos programados
+      // el link de entradas solo existe si el evento está Programado o es Hoy
       ...(valores.fecha && { fecha: valores.fecha }),
-      ...(esProgramado && { link: valores.link.trim() }),
-      // horario, género y line-up son opcionales: solo se guardan si se llenaron
+      ...(admiteLink && valores.link.trim() && { link: valores.link.trim() }),
+      // horario, género y line-up son opcionales en local; en back fecha y horario son obligatorios
       ...(valores.horaInicio && { horaInicio: valores.horaInicio, horaTermino: valores.horaTermino }),
       ...(genero && { genero }),
       ...(lineup.length > 0 && { lineup }),
     };
 
-    if (editando) {
-      onGuardar(evento);
-      return;
-    }
+    setGuardando(true);
+    setErrorServidor(null);
+    try {
+      if (editando) {
+        await onGuardar(evento);
+        return;
+      }
 
-    onAgregar(evento);
-    setValores(valoresIniciales);
-    setErrores({});
+      await onAgregar(evento);
+      setValores(valoresIniciales);
+      setErrores({});
+    } catch (err) {
+      setErrorServidor(mensajeErrorApi(err));
+    } finally {
+      setGuardando(false);
+    }
   };
+
+  const textoBoton = guardando
+    ? 'Guardando…'
+    : editando
+      ? 'Guardar cambios'
+      : 'Agregar evento';
 
   return (
     <Caluga Component="section" id="agregar-evento" className="seccion-evento-form" data-bs-theme="dark">
@@ -102,8 +137,8 @@ export function FormularioEvento({ onAgregar, eventoEditando, onGuardar, onCance
               min={esProgramado ? hoyISO() : undefined} value={valores.fecha} onChange={manejarCambio}
               error={errores.fecha} />
             <CampoFormulario id="evento-link" name="link" etiqueta="Link para comprar entradas" type="text"
-              placeholder="Solo si está Programado" value={valores.link} onChange={manejarCambio}
-              error={errores.link} disabled={!esProgramado} />
+              placeholder="Solo si está Programado o Hoy" value={valores.link} onChange={manejarCambio}
+              error={errores.link} disabled={!admiteLink} />
             <CampoFormulario id="evento-hora-inicio" name="horaInicio" etiqueta="Hora de inicio" type="time"
               value={valores.horaInicio} onChange={manejarCambio} error={errores.horaInicio} />
             <CampoFormulario id="evento-hora-termino" name="horaTermino" etiqueta="Hora de término" type="time"
@@ -124,12 +159,17 @@ export function FormularioEvento({ onAgregar, eventoEditando, onGuardar, onCance
                 error={errores.imagen} />
             </Caluga>
           </Caluga>
+          {errorServidor && (
+            <Caluga className="evento-form-error" role="alert">
+              <Text variant="p">{errorServidor}</Text>
+            </Caluga>
+          )}
           <Caluga className="evento-form-acciones">
-            <Button type="submit" className="evento-form-boton">
-              {editando ? 'Guardar cambios' : 'Agregar evento'}
+            <Button type="submit" className="evento-form-boton" disabled={guardando}>
+              {textoBoton}
             </Button>
             {editando && (
-              <Button type="button" className="evento-form-cancelar" onClick={onCancelar}>
+              <Button type="button" className="evento-form-cancelar" onClick={onCancelar} disabled={guardando}>
                 Cancelar
               </Button>
             )}
@@ -138,4 +178,4 @@ export function FormularioEvento({ onAgregar, eventoEditando, onGuardar, onCance
       </Caluga>
     </Caluga>
   );
-}
+}
