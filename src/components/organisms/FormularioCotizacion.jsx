@@ -1,24 +1,87 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Caluga } from '../atoms/Caluga';
 import Text from '../atoms/Text';
 import Button from '../atoms/Button';
 import { CampoFormulario } from '../molecules/CampoFormulario';
 import { valoresIniciales, validarCotizacion } from '../../logic/validarCotizacion';
-import { guardarCotizacion } from '../../logic/cotizaciones';
+import { estaLogueado, esAdmin } from '../../logic/sesion';
+import {
+  crearCotizacionApi,
+  obtenerCotizacionesApi,
+  eliminarCotizacionApi,
+} from '../../api/cotizaciones';
 import '../../styles/components/organisms/FormularioCotizacion.css';
 
+function formatearFecha(fechaIso) {
+  if (!fechaIso) return '';
+  const [anio, mes, dia] = String(fechaIso).split('T')[0].split('-');
+  if (!anio || !mes || !dia) return fechaIso;
+  return `${dia}/${mes}/${anio}`;
+}
+
 export function FormularioCotizacion() {
+  const logueado = estaLogueado();
+  const admin = esAdmin();
+  const puedeCotizar = logueado && !admin;
+
   const [valores, setValores] = useState(valoresIniciales);
   const [errores, setErrores] = useState({});
+  const [enviando, setEnviando] = useState(false);
+  const [estadoEnvio, setEstadoEnvio] = useState(null); // { tipo: 'ok' | 'error', mensaje }
+
+  const [cotizaciones, setCotizaciones] = useState([]);
+  const [cargandoLista, setCargandoLista] = useState(false);
+  const [errorLista, setErrorLista] = useState(null);
+  const [avisoLista, setAvisoLista] = useState(null);
+  const [eliminandoId, setEliminandoId] = useState(null);
+
+  useEffect(() => {
+    if (!logueado) {
+      setCotizaciones([]);
+      return;
+    }
+
+    const controller = new AbortController();
+    setCargandoLista(true);
+    setErrorLista(null);
+
+    obtenerCotizacionesApi(null, controller.signal)
+      .then((lista) => setCotizaciones(lista))
+      .catch((err) => {
+        if (err.name === 'AbortError') return;
+        setErrorLista(err?.message || 'No se pudieron cargar las cotizaciones.');
+      })
+      .finally(() => setCargandoLista(false));
+
+    return () => controller.abort();
+  }, [logueado]);
 
   const manejarCambio = (e) => {
     const { name, value } = e.target;
     setValores((prev) => ({ ...prev, [name]: value }));
     if (errores[name]) setErrores((prev) => ({ ...prev, [name]: undefined }));
+    if (estadoEnvio) setEstadoEnvio(null);
   };
 
-  const recibirDatos = (e) => {
+  const recibirDatos = async (e) => {
     e.preventDefault();
+    if (enviando) return;
+
+    if (!logueado) {
+      setEstadoEnvio({
+        tipo: 'error',
+        mensaje: 'Debes iniciar sesión con una cuenta de usuario para enviar una cotización.',
+      });
+      return;
+    }
+
+    if (admin) {
+      setEstadoEnvio({
+        tipo: 'error',
+        mensaje: 'Las cuentas de administrador no pueden enviar cotizaciones.',
+      });
+      return;
+    }
 
     const nuevosErrores = validarCotizacion(valores);
     if (Object.keys(nuevosErrores).length > 0) {
@@ -26,10 +89,49 @@ export function FormularioCotizacion() {
       return;
     }
 
-    guardarCotizacion(valores);
-    alert('Recibimos tu solicitud, te contactaremos en breve.');
-    setValores(valoresIniciales);
-    setErrores({});
+    setEnviando(true);
+    setEstadoEnvio(null);
+    try {
+      const creada = await crearCotizacionApi(valores);
+      setEstadoEnvio({
+        tipo: 'ok',
+        mensaje: 'Recibimos tu solicitud, te contactaremos en breve.',
+      });
+      setValores(valoresIniciales);
+      setErrores({});
+      if (creada) {
+        setCotizaciones((prev) => [creada, ...prev]);
+      }
+    } catch (err) {
+      setEstadoEnvio({
+        tipo: 'error',
+        mensaje: err?.message || 'No se pudo enviar la cotización.',
+      });
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  const manejarEliminar = async (cotizacion) => {
+    if (eliminandoId !== null) return;
+    const fechaTexto = formatearFecha(cotizacion.fechaEvento);
+    const confirmado = window.confirm(
+      `¿Seguro que quieres eliminar la cotización de ${cotizacion.nombre}${fechaTexto ? ` (${fechaTexto})` : ''}? Esta acción no se puede deshacer.`
+    );
+    if (!confirmado) return;
+
+    setEliminandoId(cotizacion.id);
+    setErrorLista(null);
+    setAvisoLista(null);
+    try {
+      await eliminarCotizacionApi(cotizacion.id);
+      setCotizaciones((prev) => prev.filter((c) => c.id !== cotizacion.id));
+      setAvisoLista('La cotización fue eliminada correctamente.');
+    } catch (err) {
+      setErrorLista(err?.message || 'No se pudo eliminar la cotización.');
+    } finally {
+      setEliminandoId(null);
+    }
   };
 
   const hoy = new Date().toISOString().split('T')[0];
@@ -42,18 +144,112 @@ export function FormularioCotizacion() {
           Déjanos tus datos y te contactamos de inmediato.
         </Text>
 
-        <Caluga Component="form" className="cotizacion-form" onSubmit={recibirDatos} noValidate>
-          <CampoFormulario id="cotizacion-nombre" name="nombre" etiqueta="Nombre" type="text"
-            placeholder="Ingresa tu nombre" value={valores.nombre} onChange={manejarCambio} error={errores.nombre} />
-          <CampoFormulario id="cotizacion-telefono" name="telefono" etiqueta="Telefono" type="tel"
-            placeholder="+56912345678" value={valores.telefono} onChange={manejarCambio} error={errores.telefono} />
-          <CampoFormulario id="cotizacion-fecha" name="fecha" etiqueta="Fecha del evento" type="date"
-            min={hoy} value={valores.fecha} onChange={manejarCambio} error={errores.fecha} />
-          <CampoFormulario id="cotizacion-detalles" name="detalles" etiqueta="¿Qué necesitas para tu evento?"
-            type="textarea" rows={3} placeholder="Cantidad de personas, tipo de evento..."
-            value={valores.detalles} onChange={manejarCambio} error={errores.detalles} />
-          <Button type="submit" className="cotizacion-boton w-100">Enviar solicitud</Button>
-        </Caluga>
+        {!logueado && (
+          <Caluga className="cotizacion-aviso" role="status">
+            <Text variant="p">
+              Para enviar una cotización debes <a href="/login">iniciar sesión</a> con tu cuenta de usuario.
+            </Text>
+          </Caluga>
+        )}
+
+        {admin && (
+          <Caluga className="cotizacion-aviso" role="status">
+            <Text variant="p">
+              Estás conectado como administrador. Puedes revisar las cotizaciones recibidas más abajo.
+            </Text>
+          </Caluga>
+        )}
+
+        {!admin && (
+          <Caluga Component="form" className="cotizacion-form" onSubmit={recibirDatos} noValidate>
+            <CampoFormulario id="cotizacion-nombre" name="nombre" etiqueta="Nombre" type="text"
+              placeholder="Ingresa tu nombre" value={valores.nombre} onChange={manejarCambio}
+              error={errores.nombre} disabled={!puedeCotizar || enviando} />
+            <CampoFormulario id="cotizacion-telefono" name="telefono" etiqueta="Telefono" type="tel"
+              placeholder="+56912345678" value={valores.telefono} onChange={manejarCambio}
+              error={errores.telefono} disabled={!puedeCotizar || enviando} />
+            <CampoFormulario id="cotizacion-fecha" name="fecha" etiqueta="Fecha del evento" type="date"
+              min={hoy} value={valores.fecha} onChange={manejarCambio}
+              error={errores.fecha} disabled={!puedeCotizar || enviando} />
+            <CampoFormulario id="cotizacion-detalles" name="detalles" etiqueta="¿Qué necesitas para tu evento?"
+              type="textarea" rows={3} placeholder="Cantidad de personas, tipo de evento..."
+              value={valores.detalles} onChange={manejarCambio}
+              error={errores.detalles} disabled={!puedeCotizar || enviando} />
+
+            {estadoEnvio && (
+              <Caluga
+                className={estadoEnvio.tipo === 'ok' ? 'cotizacion-mensaje-ok' : 'cotizacion-mensaje-error'}
+                role={estadoEnvio.tipo === 'ok' ? 'status' : 'alert'}
+              >
+                <Text variant="p">{estadoEnvio.mensaje}</Text>
+              </Caluga>
+            )}
+
+            <Button type="submit" className="cotizacion-boton w-100" disabled={!puedeCotizar || enviando}>
+              {enviando ? 'Enviando solicitud…' : 'Enviar solicitud'}
+            </Button>
+          </Caluga>
+        )}
+
+        {logueado && (
+          <Caluga className="cotizaciones-historial">
+            <Text variant="h3" className="cotizaciones-historial-titulo">
+              {admin ? 'Cotizaciones recibidas' : 'Mis cotizaciones'}
+            </Text>
+
+            {cargandoLista && (
+              <Text variant="p" className="cotizaciones-estado">Cargando cotizaciones…</Text>
+            )}
+
+            {avisoLista && (
+              <Caluga className="cotizacion-mensaje-ok" role="status">
+                <Text variant="p">{avisoLista}</Text>
+              </Caluga>
+            )}
+
+            {errorLista && (
+              <Caluga className="cotizacion-mensaje-error" role="alert">
+                <Text variant="p">{errorLista}</Text>
+              </Caluga>
+            )}
+
+            {!cargandoLista && !errorLista && cotizaciones.length === 0 && (
+              <Text variant="p" className="cotizaciones-estado">
+                {admin ? 'Aún no hay cotizaciones registradas.' : 'Aún no has enviado cotizaciones.'}
+              </Text>
+            )}
+
+            {cotizaciones.length > 0 && (
+              <Caluga className="cotizaciones-lista">
+                {cotizaciones.map((cot) => (
+                  <Caluga key={cot.id} className="cotizacion-card">
+                    <Caluga className="cotizacion-card-cabecera">
+                      <Text variant="strong">{cot.nombre}</Text>
+                      <Text variant="span" className="cotizacion-card-fecha">
+                        Evento: {formatearFecha(cot.fechaEvento)}
+                      </Text>
+                    </Caluga>
+                    <Text variant="p" className="cotizacion-card-meta">
+                      Tel: {cot.telefono}
+                      {admin && cot.usuario?.correo ? ` · ${cot.usuario.correo}` : ''}
+                    </Text>
+                    <Text variant="p" className="cotizacion-card-desc">{cot.descripcion}</Text>
+                    <Button
+                      type="button"
+                      variant="outline-danger"
+                      size="sm"
+                      className="cotizacion-card-eliminar"
+                      disabled={eliminandoId === cot.id}
+                      onClick={() => manejarEliminar(cot)}
+                    >
+                      {eliminandoId === cot.id ? 'Eliminando…' : 'Eliminar'}
+                    </Button>
+                  </Caluga>
+                ))}
+              </Caluga>
+            )}
+          </Caluga>
+        )}
       </Caluga>
     </Caluga>
   );

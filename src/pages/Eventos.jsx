@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Spinner } from 'react-bootstrap';
 import { Caluga } from '../components/atoms/Caluga';
-import Button from '../components/atoms/Button';
 import Text from '../components/atoms/Text';
 import { Seo } from '../components/atoms/Seo';
 import { List } from '../components/atoms/List';
@@ -11,33 +9,61 @@ import { TarjetaEvento } from '../components/molecules/TarjetaEvento';
 import { FormularioEvento } from '../components/organisms/FormularioEvento';
 import { comoTrabajamos } from '../data/comoTrabajamos';
 import { useEventos } from '../context/EventosContext';
-import { estaLogueado, obtenerUsuarioActivo, esAdmin } from '../logic/sesion';
+import { estaLogueado, esAdmin } from '../logic/sesion';
 import { esProximo } from '../logic/fechasEventos';
-import { obtenerRecordatorios, guardarRecordatorios } from '../logic/recordatorios';
+import {
+  obtenerOCrearListaRecordatorios,
+  obtenerRecordatoriosEventoApi,
+  agregarRecordatorioEventoApi,
+  eliminarRecordatorioEventoApi,
+} from '../api/recordatorios';
 import '../styles/pages/Eventos.css';
 
 const { titulo, parrafo, introPasos, pasos } = comoTrabajamos;
 
 function Eventos() {
   const logueado = estaLogueado();
-  const usuario = obtenerUsuarioActivo();
 
   // la lista vive en el context para que la página de detalle vea los mismos eventos
-  const {
-    eventos: listaEventos,
-    cargando,
-    error,
-    recargar,
-    agregarEvento,
-    eliminarEvento: quitarEvento,
-    actualizarEvento,
-  } = useEventos();
+  const { eventos: listaEventos, agregarEvento, eliminarEvento: quitarEvento, actualizarEvento } = useEventos();
   // evento que el admin está editando en el formulario (null = el formulario agrega uno nuevo)
   const [eventoEditando, setEventoEditando] = useState(null);
-  // los recordatorios son por usuario: solo se cargan los de quien tiene la sesión iniciada
-  const [recordatorios, setRecordatorios] = useState(() =>
-    logueado ? obtenerRecordatorios(usuario) : []
-  );
+
+  // mapa { [eventoId]: recordatorioEventoId } sincronizado con /api/recordatorios-evento
+  const [recordatoriosMap, setRecordatoriosMap] = useState({});
+  const [recordatorioListaId, setRecordatorioListaId] = useState(null);
+  const [alternandoId, setAlternandoId] = useState(null);
+
+  useEffect(() => {
+    if (!logueado) {
+      setRecordatoriosMap({});
+      setRecordatorioListaId(null);
+      return;
+    }
+
+    const controller = new AbortController();
+
+    Promise.all([
+      obtenerOCrearListaRecordatorios(controller.signal),
+      obtenerRecordatoriosEventoApi(controller.signal),
+    ])
+      .then(([lista, items]) => {
+        if (lista?.id) setRecordatorioListaId(lista.id);
+        const mapa = {};
+        items.forEach((item) => {
+          const evId = item?.evento?.id;
+          if (evId != null && item?.id != null) {
+            mapa[evId] = item.id;
+          }
+        });
+        setRecordatoriosMap(mapa);
+      })
+      .catch((err) => {
+        if (err.name === 'AbortError') return;
+      });
+
+    return () => controller.abort();
+  }, [logueado]);
 
   // al volver desde el detalle (/eventos#fotos) el router no baja solo hasta la sección
   const { hash } = useLocation();
@@ -47,14 +73,10 @@ function Eventos() {
 
   // solo el admin puede borrar eventos
   const admin = esAdmin();
-  const eliminarEvento = async (id) => {
-    try {
-      await quitarEvento(id);
-      // Si justo se estaba editando el evento que se borró, se cierra la edición
-      if (eventoEditando?.id === id) setEventoEditando(null);
-    } catch (err) {
-      window.alert(err?.message || 'No se pudo eliminar el evento.');
-    }
+  const eliminarEvento = (id) => {
+    quitarEvento(id);
+    // Si justo se estaba editando el evento que se borró, se cierra la edición
+    if (eventoEditando?.id === id) setEventoEditando(null);
   };
 
   // editar: el formulario de abajo se carga con el evento elegido (solo admin)
@@ -62,17 +84,44 @@ function Eventos() {
     setEventoEditando(listaEventos.find((evento) => evento.id === id) || null);
     document.getElementById('agregar-evento')?.scrollIntoView({ behavior: 'smooth' });
   };
-  const guardarEdicion = async (editado) => {
-    await actualizarEvento(editado);
+  const guardarEdicion = (editado) => {
+    actualizarEvento(editado);
     setEventoEditando(null);
   };
 
-  const alternarRecordatorio = (id) => {
-    const nuevos = recordatorios.includes(id)
-      ? recordatorios.filter((r) => r !== id)
-      : [...recordatorios, id];
-    setRecordatorios(nuevos);
-    guardarRecordatorios(usuario, nuevos);
+  const alternarRecordatorio = async (eventoId) => {
+    if (!logueado || alternandoId !== null) return;
+
+    const recordatorioEventoId = recordatoriosMap[eventoId];
+    setAlternandoId(eventoId);
+
+    try {
+      if (recordatorioEventoId) {
+        await eliminarRecordatorioEventoApi(recordatorioEventoId);
+        setRecordatoriosMap((prev) => {
+          const copia = { ...prev };
+          delete copia[eventoId];
+          return copia;
+        });
+      } else {
+        let listaId = recordatorioListaId;
+        if (!listaId) {
+          const lista = await obtenerOCrearListaRecordatorios();
+          listaId = lista?.id;
+          if (listaId) setRecordatorioListaId(listaId);
+        }
+        if (!listaId) return;
+
+        const creado = await agregarRecordatorioEventoApi(listaId, eventoId);
+        if (creado?.id != null) {
+          setRecordatoriosMap((prev) => ({ ...prev, [eventoId]: creado.id }));
+        }
+      }
+    } catch {
+      // si falla la petición, el estado visual permanece consistente con el backend
+    } finally {
+      setAlternandoId(null);
+    }
   };
 
   // sin sesión no se pasa el toggle: no hay campanita ni "Mis recordatorios"
@@ -80,7 +129,7 @@ function Eventos() {
 
   // solo eventos con la campanita activa que aún no suceden; los más cercanos primero (los que no tienen fecha quedan al final)
   const proximos = listaEventos
-    .filter((evento) => recordatorios.includes(evento.id) && esProximo(evento))
+    .filter((evento) => Boolean(recordatoriosMap[evento.id]) && esProximo(evento))
     .sort((a, b) => (a.fecha || '9999-12-31').localeCompare(b.fecha || '9999-12-31'));
 
   return (
@@ -110,63 +159,18 @@ function Eventos() {
       {/* Galería de eventos */}
       <Caluga Component="section" id="fotos" className="galeria-eventos">
         <Text variant="h1" className="h2 galeria-eventos-titulo">Galería de eventos</Text>
-
-        {cargando && listaEventos.length === 0 && (
-          <Caluga className="galeria-eventos-estado" role="status" aria-live="polite">
-            <Spinner animation="border" className="galeria-eventos-spinner" />
-            <Text variant="p" className="galeria-eventos-estado-titulo">Cargando eventos…</Text>
-            <Text variant="p" className="galeria-eventos-estado-detalle">
-              Si el servidor estaba en reposo, esto puede tardar hasta 1 minuto la primera vez.
-            </Text>
-          </Caluga>
-        )}
-
-        {!cargando && error && listaEventos.length === 0 && (
-          <Caluga className="galeria-eventos-estado galeria-eventos-error" role="alert">
-            <Text variant="p" className="galeria-eventos-estado-titulo">
-              No se pudo conectar con el servidor
-            </Text>
-            <Text variant="p" className="galeria-eventos-estado-detalle">{error}</Text>
-            <Button type="button" className="galeria-eventos-reintentar" onClick={recargar}>
-              Reintentar
-            </Button>
-          </Caluga>
-        )}
-
-        {!cargando && !error && listaEventos.length === 0 && (
-          <Caluga className="galeria-eventos-estado">
-            <Text variant="p" className="galeria-eventos-estado-detalle">
-              Aún no hay eventos publicados.
-            </Text>
-          </Caluga>
-        )}
-
-        {listaEventos.length > 0 && (
-          <>
-            {error && (
-              <Caluga className="galeria-eventos-aviso" role="status">
-                <Text variant="p" className="galeria-eventos-aviso-texto">
-                  Mostrando eventos guardados. No se pudo actualizar desde el servidor.
-                </Text>
-                <Button type="button" className="galeria-eventos-reintentar" onClick={recargar}>
-                  Reintentar
-                </Button>
-              </Caluga>
-            )}
-            <Caluga className="galeria-eventos-grid">
-              {listaEventos.map((evento) => (
-                <TarjetaEvento
-                  key={evento.id}
-                  {...evento}
-                  recordatorioActivo={recordatorios.includes(evento.id)}
-                  onToggleRecordatorio={toggle}
-                  onEditar={admin ? iniciarEdicion : undefined}
-                  onEliminar={admin ? eliminarEvento : undefined}
-                />
-              ))}
-            </Caluga>
-          </>
-        )}
+        <Caluga className="galeria-eventos-grid">
+          {listaEventos.map((evento) => (
+            <TarjetaEvento
+              key={evento.id}
+              {...evento}
+              recordatorioActivo={Boolean(recordatoriosMap[evento.id])}
+              onToggleRecordatorio={toggle}
+              onEditar={admin ? iniciarEdicion : undefined}
+              onEliminar={admin ? eliminarEvento : undefined}
+            />
+          ))}
+        </Caluga>
 
         {/* Mis recordatorios: solo con sesión iniciada */}
         {toggle && (

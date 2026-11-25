@@ -1,14 +1,10 @@
 /* global __API_URL__ */
 // Cliente HTTP único del front. Todas las llamadas al back pasan por aquí,
-// así cuando llegue el JWT solo hay que agregar el header en UN lugar (ver obtenerToken).
+// adjuntando automáticamente el JWT guardado cuando existe sesión activa.
+import { obtenerToken, cerrarSesion } from '../logic/sesion';
 
 // misma idea que __SITE_URL__ (ver vite.config.js): en Karma no existe, por eso el typeof
 export const API_URL = typeof __API_URL__ !== 'undefined' ? __API_URL__ : 'http://localhost:8080';
-
-// TODO (JWT): cuando exista el login real, devolver aquí el token guardado
-function obtenerToken() {
-  return null;
-}
 
 export class ErrorApi extends Error {
   constructor(mensaje, estado, detalle) {
@@ -19,10 +15,10 @@ export class ErrorApi extends Error {
   }
 }
 
-export async function peticion(ruta, { metodo = 'GET', cuerpo, signal } = {}) {
+export async function peticion(ruta, { metodo = 'GET', cuerpo, signal, omitirAuth = false } = {}) {
   const headers = { Accept: 'application/json' };
   if (cuerpo !== undefined) headers['Content-Type'] = 'application/json';
-  const token = obtenerToken();
+  const token = omitirAuth ? null : obtenerToken();
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let respuesta;
@@ -41,6 +37,9 @@ export async function peticion(ruta, { metodo = 'GET', cuerpo, signal } = {}) {
   if (respuesta.status === 204) return null;
   const datos = await respuesta.json().catch(() => null);
   if (!respuesta.ok) {
+    if (respuesta.status === 401 && token && !ruta.startsWith('/api/auth/')) {
+      cerrarSesion();
+    }
     throw new ErrorApi(datos?.mensaje || datos?.message || `Error ${respuesta.status}`, respuesta.status, datos);
   }
   return datos;
