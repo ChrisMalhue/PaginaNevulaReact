@@ -181,6 +181,9 @@ export async function crearEventoEnApi(evento) {
 }
 
 export async function actualizarEventoEnApi(evento) {
+  const eventoPrevio = await peticion(`/api/eventos/${evento.id}`).catch(() => null);
+  const imagenPreviaId = eventoPrevio?.imagen?.id;
+
   const [estado, local, imagen] = await Promise.all([
     resolverEstado(evento.estado),
     resolverLocal(evento.local),
@@ -194,10 +197,27 @@ export async function actualizarEventoEnApi(evento) {
 
   const lineup = evento.lineup || [];
   await sincronizarLineup(actualizado.id, lineup, true);
+
+  // Si cambió de imagen, intentamos borrar la anterior de Neon si ya nadie la usa
+  if (imagenPreviaId && imagenPreviaId !== imagen.id) {
+    try {
+      await peticion(`/api/imagenes/${imagenPreviaId}`, { metodo: 'DELETE' });
+    } catch (err) {
+      if (err?.estado !== 409 && err?.estado !== 404) {
+        console.warn('No se pudo eliminar la imagen anterior en Neon:', err);
+      }
+    }
+  }
+
   return adaptarEvento(actualizado, lineup);
 }
 
 export async function eliminarEventoEnApi(id) {
+  // 1. Obtener el evento antes de eliminarlo para conocer el ID de su imagen en Neon
+  const eventoActual = await peticion(`/api/eventos/${id}`).catch(() => null);
+  const imagenId = eventoActual?.imagen?.id;
+
+  // 2. Eliminar relaciones dependientes (line-up y recordatorios)
   const [datosDjs, datosRecordatorios] = await Promise.all([
     peticion(`/api/djs-evento?eventoId=${id}`),
     peticion(`/api/recordatorios-evento?eventoId=${id}`),
@@ -210,5 +230,102 @@ export async function eliminarEventoEnApi(id) {
     await peticion(`/api/recordatorios-evento/${rec.id}`, { metodo: 'DELETE' });
   }
 
+  // 3. Eliminar el evento
   await peticion(`/api/eventos/${id}`, { metodo: 'DELETE' });
+
+  // 4. Eliminar la imagen de Neon (si otro evento la usa, el back responde 409 y se omite)
+  if (imagenId) {
+    try {
+      await peticion(`/api/imagenes/${imagenId}`, { metodo: 'DELETE' });
+    } catch (err) {
+      if (err?.estado !== 409 && err?.estado !== 404) {
+        console.warn('No se pudo eliminar la imagen asociada en Neon:', err);
+      }
+    }
+  }
+}
+
+export async function obtenerDjs(signal) {
+  const datos = await peticion('/api/djs', { signal });
+  return extraerLista(datos, 'djs').sort((a, b) => a.nombre.localeCompare(b.nombre));
+}
+
+export async function crearDjEnApi(nombre) {
+  return peticion('/api/djs', {
+    metodo: 'POST',
+    cuerpo: { nombre: nombre.trim() },
+  });
+}
+
+/* global __IMGBB_API_KEY__ */
+const IMGBB_API_KEY =
+  typeof __IMGBB_API_KEY__ !== 'undefined' ? __IMGBB_API_KEY__ : '';
+
+async function convertirAWebp(archivo, calidad = 0.85, anchoMaximo = 1200) {
+  // Si ya es WebP, lo devolvemos tal cual
+  if (archivo.type === 'image/webp') return archivo;
+
+  const urlTemporal = URL.createObjectURL(archivo);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const imagen = new Image();
+      imagen.onload = () => resolve(imagen);
+      imagen.onerror = () => reject(new Error('No se pudo procesar la imagen seleccionada.'));
+      imagen.src = urlTemporal;
+    });
+
+    // Redimensiona proporcionalmente solo si supera el ancho máximo
+    let { width, height } = img;
+    if (width > anchoMaximo) {
+      height = Math.round((height * anchoMaximo) / width);
+      width = anchoMaximo;
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const blobWebp = await new Promise((resolve, reject) => {
+      canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error('No se pudo convertir la imagen a WebP.'))),
+        'image/webp',
+        calidad
+      );
+    });
+
+    const nombreBase = archivo.name.replace(/\.[^.]+$/, '') || 'evento';
+    return new File([blobWebp], `${nombreBase}.webp`, { type: 'image/webp' });
+  } finally {
+    URL.revokeObjectURL(urlTemporal);
+  }
+}
+
+export async function subirImagenImgbb(archivo) {
+  if (!IMGBB_API_KEY) {
+    throw new Error('Falta configurar VITE_IMGBB_API_KEY en el archivo .env');
+  }
+
+  const archivoWebp = await convertirAWebp(archivo);
+
+  const formData = new FormData();
+  formData.append('image', archivoWebp);
+
+  let respuesta;
+  try {
+    respuesta = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, {
+      method: 'POST',
+      body: formData,
+    });
+  } catch {
+    throw new Error('No se pudo conectar con ImgBB para subir la imagen.');
+  }
+
+  const datos = await respuesta.json().catch(() => null);
+  if (!respuesta.ok || !datos?.success || !datos?.data?.url) {
+    throw new Error(datos?.error?.message || 'Error al subir la imagen a ImgBB.');
+  }
+
+  return datos.data.url;
 }

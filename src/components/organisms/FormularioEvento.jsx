@@ -1,21 +1,22 @@
-import { useContext, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { Form } from 'react-bootstrap';
 import { Caluga } from '../atoms/Caluga';
 import Text from '../atoms/Text';
 import Button from '../atoms/Button';
 import { CampoFormulario } from '../molecules/CampoFormulario';
 import { EventosContext } from '../../context/EventosContext';
+import { obtenerDjs, crearDjEnApi, subirImagenImgbb } from '../../api/eventos';
 import { estadosEvento } from '../../data/estadosEvento';
 import { valoresIniciales, validarEvento, parsearLineup } from '../../logic/validarEvento';
 import { hoyISO } from '../../logic/fechasEventos';
 import '../../styles/components/organisms/FormularioEvento.css';
 
-// pasa un evento guardado a los valores de texto que usa el formulario
 const valoresDesdeEvento = (evento) => ({
   local: evento.local,
   estado: evento.estado,
   fecha: evento.fecha || '',
   imagen: evento.imagen,
+  archivoImagen: null,
   link: evento.link || '',
   horaInicio: evento.horaInicio || '',
   horaTermino: evento.horaTermino || '',
@@ -32,8 +33,6 @@ function mensajeErrorApi(error) {
   return error?.message || 'No se pudo guardar el evento en el servidor.';
 }
 
-// sirve para agregar y para editar.
-// al cambiar de evento a editar, el padre cambia la key del formulario y se reinicia solo.
 export function FormularioEvento({ onAgregar, eventoEditando, onGuardar, onCancelar }) {
   const contextoEventos = useContext(EventosContext);
   const modoApi = Boolean(contextoEventos?.cargarDesdeApi);
@@ -46,14 +45,140 @@ export function FormularioEvento({ onAgregar, eventoEditando, onGuardar, onCance
   const [guardando, setGuardando] = useState(false);
   const [errorServidor, setErrorServidor] = useState(null);
 
+  // Estado para lista de DJs desde Neon y alta rápida dentro del mismo div
+  const [djsDisponibles, setDjsDisponibles] = useState([]);
+  const [cargandoDjs, setCargandoDjs] = useState(false);
+  const [nuevoDj, setNuevoDj] = useState('');
+  const [creandoDj, setCreandoDj] = useState(false);
+  const [errorDj, setErrorDj] = useState(null);
+
+  // Ref y estados para adjuntar imagen y previsualizarla antes de subir a ImgBB
+  const inputArchivoRef = useRef(null);
+  const [vistaPrevia, setVistaPrevia] = useState(() =>
+    editando ? eventoEditando.imagen : ''
+  );
+  const [subiendoImagen, setSubiendoImagen] = useState(false);
+
+  useEffect(() => {
+    if (!valores.archivoImagen) return undefined;
+    const urlTemporal = URL.createObjectURL(valores.archivoImagen);
+    setVistaPrevia(urlTemporal);
+    return () => URL.revokeObjectURL(urlTemporal);
+  }, [valores.archivoImagen]);
+
+  useEffect(() => {
+    if (!modoApi) return;
+    const controlador = new AbortController();
+    setCargandoDjs(true);
+    obtenerDjs(controlador.signal)
+      .then((lista) => setDjsDisponibles(lista))
+      .catch((err) => {
+        if (err.name !== 'AbortError') setDjsDisponibles([]);
+      })
+      .finally(() => {
+        if (!controlador.signal.aborted) setCargandoDjs(false);
+      });
+    return () => controlador.abort();
+  }, [modoApi]);
+
   const esProgramado = valores.estado === 'Programado';
   const admiteLink = esProgramado || valores.estado === 'Hoy';
+  const lineupSeleccionado = parsearLineup(valores.lineup);
+
+  const manejarArchivo = (e) => {
+    const archivo = e.target.files?.[0] || null;
+    setValores((prev) => ({ ...prev, archivoImagen: archivo }));
+    setErrorServidor(null);
+    if (!archivo && !editando) {
+      setVistaPrevia('');
+    }
+    if (errores.imagen) {
+      setErrores((prev) => ({ ...prev, imagen: undefined }));
+    }
+  };
+
+  const actualizarLineup = (nuevaLista) => {
+    setValores((prev) => ({ ...prev, lineup: nuevaLista.join('\n') }));
+    if (errores.lineup) {
+      setErrores((prev) => ({ ...prev, lineup: undefined }));
+    }
+  };
+
+  const toggleDjEnLineup = (nombreDj) => {
+    const existe = lineupSeleccionado.some(
+      (n) => n.toLowerCase() === nombreDj.trim().toLowerCase()
+    );
+    if (existe) {
+      actualizarLineup(
+        lineupSeleccionado.filter((n) => n.toLowerCase() !== nombreDj.trim().toLowerCase())
+      );
+    } else {
+      actualizarLineup([...lineupSeleccionado, nombreDj.trim()]);
+    }
+  };
+
+  const moverDj = (indice, direccion) => {
+    const destino = indice + direccion;
+    if (destino < 0 || destino >= lineupSeleccionado.length) return;
+    const copia = [...lineupSeleccionado];
+    [copia[indice], copia[destino]] = [copia[destino], copia[indice]];
+    actualizarLineup(copia);
+  };
+
+  const manejarAgregarNuevoDj = async () => {
+    const limpio = nuevoDj.trim();
+    if (!limpio || creandoDj) return;
+    setErrorDj(null);
+
+    const yaEnCatalogo = djsDisponibles.find(
+      (d) => d.nombre.trim().toLowerCase() === limpio.toLowerCase()
+    );
+
+    if (yaEnCatalogo) {
+      if (!lineupSeleccionado.some((n) => n.toLowerCase() === limpio.toLowerCase())) {
+        actualizarLineup([...lineupSeleccionado, yaEnCatalogo.nombre]);
+      }
+      setNuevoDj('');
+      return;
+    }
+
+    if (!modoApi) {
+      if (!lineupSeleccionado.some((n) => n.toLowerCase() === limpio.toLowerCase())) {
+        actualizarLineup([...lineupSeleccionado, limpio]);
+      }
+      setNuevoDj('');
+      return;
+    }
+
+    setCreandoDj(true);
+    try {
+      const creado = await crearDjEnApi(limpio);
+      setDjsDisponibles((prev) =>
+        [...prev, creado].sort((a, b) => a.nombre.localeCompare(b.nombre))
+      );
+      if (!lineupSeleccionado.some((n) => n.toLowerCase() === creado.nombre.toLowerCase())) {
+        actualizarLineup([...lineupSeleccionado, creado.nombre]);
+      }
+      setNuevoDj('');
+    } catch (err) {
+      setErrorDj(
+        err?.estado === 409
+          ? 'Ese DJ ya existe en la lista.'
+          : err?.message || 'No se pudo guardar el DJ.'
+      );
+    } finally {
+      setCreandoDj(false);
+    }
+  };
 
   const manejarCambio = (e) => {
     const { name, value } = e.target;
-    setValores((prev) => ({ ...prev, [name]: value }));
+    setValores((prev) => ({
+      ...prev,
+      [name]: value,
+      ...(name === 'estado' && value === 'Hoy' && !prev.fecha ? { fecha: hoyISO() } : {}),
+    }));
     setErrorServidor(null);
-    // al cambiar el estado, la fecha y el link cambian de reglas y limpiamos errores
     if (name === 'estado') {
       setErrores({});
     } else if (errores[name]) {
@@ -77,24 +202,38 @@ export function FormularioEvento({ onAgregar, eventoEditando, onGuardar, onCance
     const local = valores.local.trim();
     const lineup = parsearLineup(valores.lineup);
     const genero = valores.genero.trim();
-    const evento = {
-      id: editando ? eventoEditando.id : Date.now(),
-      imagen: valores.imagen.trim(),
-      alt: `Afiche del evento de Nevula en ${local}`,
-      local,
-      estado: valores.estado,
-      // el link de entradas solo existe si el evento está Programado o es Hoy
-      ...(valores.fecha && { fecha: valores.fecha }),
-      ...(admiteLink && valores.link.trim() && { link: valores.link.trim() }),
-      // horario, género y line-up son opcionales en local; en back fecha y horario son obligatorios
-      ...(valores.horaInicio && { horaInicio: valores.horaInicio, horaTermino: valores.horaTermino }),
-      ...(genero && { genero }),
-      ...(lineup.length > 0 && { lineup }),
-    };
 
     setGuardando(true);
     setErrorServidor(null);
     try {
+      let urlImagenFinal = valores.imagen.trim();
+
+      if (valores.archivoImagen) {
+        if (modoApi) {
+          setSubiendoImagen(true);
+          try {
+            urlImagenFinal = await subirImagenImgbb(valores.archivoImagen);
+          } finally {
+            setSubiendoImagen(false);
+          }
+        } else {
+          urlImagenFinal = URL.createObjectURL(valores.archivoImagen);
+        }
+      }
+
+      const evento = {
+        id: editando ? eventoEditando.id : Date.now(),
+        imagen: urlImagenFinal,
+        alt: `Afiche del evento de Nevula en ${local}`,
+        local,
+        estado: valores.estado,
+        ...(valores.fecha && { fecha: valores.fecha }),
+        ...(admiteLink && valores.link.trim() && { link: valores.link.trim() }),
+        ...(valores.horaInicio && { horaInicio: valores.horaInicio, horaTermino: valores.horaTermino }),
+        ...(genero && { genero }),
+        ...(lineup.length > 0 && { lineup }),
+      };
+
       if (editando) {
         await onGuardar(evento);
         return;
@@ -102,6 +241,9 @@ export function FormularioEvento({ onAgregar, eventoEditando, onGuardar, onCance
 
       await onAgregar(evento);
       setValores(valoresIniciales);
+      setVistaPrevia('');
+      if (inputArchivoRef.current) inputArchivoRef.current.value = '';
+      setNuevoDj('');
       setErrores({});
     } catch (err) {
       setErrorServidor(mensajeErrorApi(err));
@@ -110,11 +252,13 @@ export function FormularioEvento({ onAgregar, eventoEditando, onGuardar, onCance
     }
   };
 
-  const textoBoton = guardando
-    ? 'Guardando…'
-    : editando
-      ? 'Guardar cambios'
-      : 'Agregar evento';
+  const textoBoton = subiendoImagen
+    ? 'Subiendo imagen…'
+    : guardando
+      ? 'Guardando…'
+      : editando
+        ? 'Guardar cambios'
+        : 'Agregar evento';
 
   return (
     <Caluga Component="section" id="agregar-evento" className="seccion-evento-form" data-bs-theme="dark">
@@ -133,9 +277,11 @@ export function FormularioEvento({ onAgregar, eventoEditando, onGuardar, onCance
                 ))}
               </Form.Select>
             </Form.Group>
-            <CampoFormulario id="evento-fecha" name="fecha" etiqueta="Fecha del evento" type="date"
-              min={esProgramado ? hoyISO() : undefined} value={valores.fecha} onChange={manejarCambio}
-              error={errores.fecha} />
+            <CampoFormulario
+              id="evento-fecha" name="fecha" etiqueta="Fecha del evento" type="date"
+              min={admiteLink ? hoyISO() : undefined} max={valores.estado === 'Hoy' ? hoyISO() : undefined} 
+              value={valores.fecha} onChange={manejarCambio} error={errores.fecha}
+            />
             <CampoFormulario id="evento-link" name="link" etiqueta="Link para comprar entradas" type="text"
               placeholder="Solo si está Programado o Hoy" value={valores.link} onChange={manejarCambio}
               error={errores.link} disabled={!admiteLink} />
@@ -148,17 +294,149 @@ export function FormularioEvento({ onAgregar, eventoEditando, onGuardar, onCance
                 placeholder="Opcional. Ej: Techno, House" value={valores.genero} onChange={manejarCambio}
                 error={errores.genero} />
             </Caluga>
+
+            {/* Mismo div ancho para Line-up: seleccionados + lista desde Neon + alta rápida de DJ */}
             <Caluga className="evento-form-ancho">
-              <CampoFormulario id="evento-lineup" name="lineup" etiqueta="Line-up" type="textarea" rows={4}
-                placeholder="Opcional. Un artista por línea o separados por coma"
-                value={valores.lineup} onChange={manejarCambio} error={errores.lineup} />
+              <Form.Group className="mb-3" controlId="evento-nuevo-dj">
+                <Form.Label>Line-up</Form.Label>
+
+                <Caluga className="lineup-panel">
+                  <Caluga className="lineup-bloque">
+                    <span className="lineup-subtitulo">
+                      Seleccionados ({lineupSeleccionado.length})
+                    </span>
+                    {lineupSeleccionado.length === 0 ? (
+                      <p className="lineup-vacio">
+                        Opcional. Selecciona DJs de la lista o añade uno nuevo abajo.
+                      </p>
+                    ) : (
+                      <ul className="lineup-seleccionados">
+                        {lineupSeleccionado.map((nombre, idx) => (
+                          <li key={nombre} className="lineup-chip-activo">
+                            <span className="lineup-orden">{idx + 1}.</span>
+                            <span>{nombre}</span>
+                            <div className="lineup-chip-controles">
+                              <button
+                                type="button"
+                                onClick={() => moverDj(idx, -1)}
+                                disabled={idx === 0}
+                                aria-label={`Subir a ${nombre}`}
+                                title="Subir orden"
+                              >
+                                ↑
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => moverDj(idx, 1)}
+                                disabled={idx === lineupSeleccionado.length - 1}
+                                aria-label={`Bajar a ${nombre}`}
+                                title="Bajar orden"
+                              >
+                                ↓
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => toggleDjEnLineup(nombre)}
+                                aria-label={`Quitar a ${nombre}`}
+                                title="Quitar del line-up"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </Caluga>
+
+                  {modoApi && (
+                    <Caluga className="lineup-bloque">
+                      <span className="lineup-subtitulo">Artistas registrados</span>
+                      {cargandoDjs ? (
+                        <p className="lineup-vacio">Cargando artistas…</p>
+                      ) : djsDisponibles.length === 0 ? (
+                        <p className="lineup-vacio">Aún no hay DJs registrados en la base de datos.</p>
+                      ) : (
+                        <div className="lineup-catalogo">
+                          {djsDisponibles.map((dj) => {
+                            const activo = lineupSeleccionado.some(
+                              (n) => n.toLowerCase() === dj.nombre.trim().toLowerCase()
+                            );
+                            return (
+                              <button
+                                key={dj.id}
+                                type="button"
+                                className={`lineup-chip-opcion ${activo ? 'activo' : ''}`}
+                                onClick={() => toggleDjEnLineup(dj.nombre)}
+                              >
+                                {activo ? '✓ ' : '+ '}
+                                {dj.nombre}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </Caluga>
+                  )}
+
+                  <Caluga className="lineup-nuevo">
+                    <Form.Control
+                      id="evento-nuevo-dj"
+                      type="text"
+                      placeholder="Nombre del nuevo DJ..."
+                      value={nuevoDj}
+                      onChange={(e) => {
+                        setNuevoDj(e.target.value);
+                        if (errorDj) setErrorDj(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          manejarAgregarNuevoDj();
+                        }
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      className="lineup-boton-agregar"
+                      onClick={manejarAgregarNuevoDj}
+                      disabled={creandoDj || !nuevoDj.trim()}
+                    >
+                      {creandoDj ? 'Añadiendo…' : '+ Añadir DJ'}
+                    </Button>
+                  </Caluga>
+                  {errorDj && <div className="invalid-feedback d-block">{errorDj}</div>}
+                </Caluga>
+
+                {errores.lineup && <div className="invalid-feedback d-block">{errores.lineup}</div>}
+              </Form.Group>
             </Caluga>
+
+            {/* Adjuntar imagen con subida automática a ImgBB */}
             <Caluga className="evento-form-ancho">
-              <CampoFormulario id="evento-imagen" name="imagen" etiqueta="Imagen del evento" type="text"
-                placeholder="Pega el link aquí" value={valores.imagen} onChange={manejarCambio}
-                error={errores.imagen} />
+              <Form.Group className="mb-3" controlId="evento-imagen">
+                <Form.Label>Imagen del evento</Form.Label>
+                <Form.Control
+                  ref={inputArchivoRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={manejarArchivo}
+                  isInvalid={Boolean(errores.imagen)}
+                />
+                {vistaPrevia && (
+                  <div className="evento-imagen-preview">
+                    <img src={vistaPrevia} alt="Vista previa del afiche" />
+                  </div>
+                )}
+                {errores.imagen && (
+                  <Form.Control.Feedback type="invalid">
+                    {errores.imagen}
+                  </Form.Control.Feedback>
+                )}
+              </Form.Group>
             </Caluga>
           </Caluga>
+
           {errorServidor && (
             <Caluga className="evento-form-error" role="alert">
               <Text variant="p">{errorServidor}</Text>

@@ -5,6 +5,7 @@ export const valoresIniciales = {
   estado: estadosEvento[0],
   fecha: '',
   imagen: '',
+  archivoImagen: null,
   link: '',
   horaInicio: '',
   horaTermino: '',
@@ -17,6 +18,7 @@ const esHora = (texto) => /^([01]\d|2[0-3]):[0-5]\d$/.test(texto);
 
 const MAX_ARTISTAS = 30;
 const MAX_GENERO = 50;
+const MAX_TAMANO_IMAGEN = 32 * 1024 * 1024; // 32 MB (límite gratuito de ImgBB)
 
 export function parsearLineup(texto = '') {
   const vistos = new Set();
@@ -41,10 +43,17 @@ export function validarEvento(valores, { imagenOriginal, modoApi = false } = {})
     errores.local = 'El local debe tener al menos 3 caracteres.';
   }
 
-  if (!valores.imagen.trim()) {
-    errores.imagen = 'El link de la imagen es obligatorio.';
+  // Validación de imagen: archivo adjunto o imagen existente al editar
+  if (valores.archivoImagen) {
+    if (!valores.archivoImagen.type.startsWith('image/')) {
+      errores.imagen = 'El archivo debe ser una imagen (JPG, PNG, WEBP, etc.).';
+    } else if (valores.archivoImagen.size > MAX_TAMANO_IMAGEN) {
+      errores.imagen = 'La imagen no puede superar los 32 MB.';
+    }
+  } else if (!valores.imagen.trim()) {
+    errores.imagen = 'Debes adjuntar una imagen para el evento.';
   } else if (valores.imagen.trim() !== imagenOriginal && !esUrl(valores.imagen)) {
-    errores.imagen = 'Pega un link válido que empiece con https://';
+    errores.imagen = 'La imagen del evento no es válida.';
   }
 
   if (esProgramado) {
@@ -63,12 +72,25 @@ export function validarEvento(valores, { imagenOriginal, modoApi = false } = {})
     } else if (!esUrl(valores.link)) {
       errores.link = 'Pega un link válido que empiece con https://';
     }
+  } else if (valores.estado === 'Hoy') {
+    if (!valores.fecha) {
+      errores.fecha = 'La fecha es obligatoria para eventos de hoy.';
+    } else {
+      const hoy = new Date();
+      hoy.setHours(0, 0, 0, 0);
+      const fechaEvento = new Date(`${valores.fecha}T00:00:00`);
+      if (fechaEvento < hoy) {
+        errores.fecha = 'La fecha no puede ser anterior a hoy.';
+      } else if (fechaEvento > hoy) {
+        errores.fecha = 'Un evento con estado Hoy debe tener la fecha de hoy.';
+      }
+    }
+    if (valores.link.trim() && !esUrl(valores.link)) {
+      errores.link = 'Pega un link válido que empiece con https://';
+    }
   } else {
     if (modoApi && !valores.fecha) {
       errores.fecha = 'La fecha es obligatoria.';
-    }
-    if (valores.estado === 'Hoy' && valores.link.trim() && !esUrl(valores.link)) {
-      errores.link = 'Pega un link válido que empiece con https://';
     }
   }
 

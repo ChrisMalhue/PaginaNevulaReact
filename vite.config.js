@@ -47,14 +47,17 @@ function seoPlugin(siteUrl) {
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
-  const siteUrl = obtenerSiteUrl(loadEnv(mode, process.cwd(), 'VITE_'))
+  const env = loadEnv(mode, process.cwd(), 'VITE_')
+  const siteUrl = obtenerSiteUrl(env)
   return {
     plugins: [react(), seoPlugin(siteUrl)],
     // disponible en el código como __SITE_URL__ (ver src/config/seo.js)
     define: {
       __SITE_URL__: JSON.stringify(siteUrl),
       // dirección del back (VITE_API_URL en .env), sin "/" final
-      __API_URL__: JSON.stringify((loadEnv(mode, process.cwd(), 'VITE_').VITE_API_URL || 'http://localhost:8080').replace(/\/+$/, '')),
+      __API_URL__: JSON.stringify((env.VITE_API_URL || 'http://localhost:8080').replace(/\/+$/, '')),
+      // API key de ImgBB (VITE_IMGBB_API_KEY en .env)
+      __IMGBB_API_KEY__: JSON.stringify((env.VITE_IMGBB_API_KEY || '').trim()),
     },
   }
 })

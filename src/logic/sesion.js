@@ -1,5 +1,3 @@
-import { obtenerUsuarios } from './usuariosRegistrados';
-
 const CLAVE = 'logueado';
 const CLAVE_USUARIO = 'usuarioActivo';
 const CLAVE_TOKEN = 'jwtToken';
@@ -35,7 +33,6 @@ export function estaLogueado() {
   }
 }
 
-// nombre del usuario con la sesión iniciada (null si no hay sesión)
 export function obtenerUsuarioActivo() {
   try {
     return localStorage.getItem(CLAVE_USUARIO);
@@ -44,7 +41,6 @@ export function obtenerUsuarioActivo() {
   }
 }
 
-// verifica rol ADMIN desde la sesión JWT o fallback local ('admin' en tests)
 export function esAdmin() {
   if (!estaLogueado()) return false;
   const sesion = leerSesionGuardada();
@@ -70,18 +66,6 @@ export function guardarSesionJwt({ token, usuario }) {
       rol,
     })
   );
-}
-
-// compatibilidad para pruebas unitarias locales sin backend
-export function iniciarSesion(usuario, contrasena) {
-  const encontrado = obtenerUsuarios().find(
-    (u) => u.usuario.toLowerCase() === usuario.toLowerCase() && u.contrasena === contrasena
-  );
-  if (!encontrado) return false;
-
-  localStorage.setItem(CLAVE, 'true');
-  localStorage.setItem(CLAVE_USUARIO, encontrado.usuario);
-  return true;
 }
 
 export function cerrarSesion() {

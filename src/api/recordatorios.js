@@ -1,18 +1,56 @@
 import { peticion, extraerLista } from './cliente';
+import { obtenerSesion } from '../logic/sesion';
+
+// Evita crear listas duplicadas cuando React StrictMode o dos llamadas concurrentes
+// consultan al mismo tiempo antes de que termine el primer POST.
+const promesasListaPorUsuario = new Map();
 
 // Obtiene la lista padre (/api/recordatorios) del usuario autenticado o la crea si no existe aún
 export async function obtenerOCrearListaRecordatorios(signal) {
-  const datos = await peticion('/api/recordatorios', { signal });
-  const listas = extraerLista(datos, 'recordatorios');
-  if (listas.length > 0) return listas[0];
+  const sesion = obtenerSesion();
+  const usuarioId = Number(sesion?.id);
+  if (!usuarioId) return null;
 
-  return peticion('/api/recordatorios', { metodo: 'POST', signal });
+  if (!promesasListaPorUsuario.has(usuarioId)) {
+    const promesa = (async () => {
+      const datos = await peticion(`/api/recordatorios?usuarioId=${usuarioId}`);
+      const listas = extraerLista(datos, 'recordatorios').filter(
+        (r) => Number(r.usuario?.id) === usuarioId
+      );
+      if (listas.length > 0) return listas[0];
+
+      return peticion('/api/recordatorios', {
+        metodo: 'POST',
+        cuerpo: { usuario: { id: usuarioId } },
+      });
+    })().finally(() => {
+      promesasListaPorUsuario.delete(usuarioId);
+    });
+
+    promesasListaPorUsuario.set(usuarioId, promesa);
+  }
+
+  return promesasListaPorUsuario.get(usuarioId);
 }
 
-// Devuelve los ítems guardados en /api/recordatorios-evento del usuario autenticado
+// Devuelve solo los ítems guardados en /api/recordatorios-evento que pertenecen al usuario autenticado
 export async function obtenerRecordatoriosEventoApi(signal) {
-  const datos = await peticion('/api/recordatorios-evento', { signal });
-  return extraerLista(datos, 'recordatoriosEvento');
+  const sesion = obtenerSesion();
+  const usuarioId = Number(sesion?.id);
+  if (!usuarioId) return [];
+
+  const listaUsuario = await obtenerOCrearListaRecordatorios(signal);
+  if (!listaUsuario?.id) return [];
+
+  const datos = await peticion(`/api/recordatorios-evento?recordatorioId=${listaUsuario.id}`, {
+    signal,
+  });
+
+  return extraerLista(datos, 'recordatoriosEvento').filter(
+    (item) =>
+      Number(item.recordatorio?.id) === Number(listaUsuario.id) ||
+      Number(item.recordatorio?.usuario?.id) === usuarioId
+  );
 }
 
 // Activa la campanita creando la relación recordatorio <-> evento
