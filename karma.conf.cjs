@@ -1,3 +1,5 @@
+const webpack = require('webpack');
+
 module.exports = function (config) {
   config.set({
     frameworks: ['jasmine', 'webpack'],
@@ -12,6 +14,13 @@ module.exports = function (config) {
     webpack: {
       mode: 'development',
       devtool: 'inline-source-map',
+      plugins: [
+        new webpack.DefinePlugin({
+          __API_URL__: JSON.stringify('http://localhost:8080'),
+          __SITE_URL__: JSON.stringify(''),
+          __IMGBB_API_KEY__: JSON.stringify('test-imgbb-key'),
+        }),
+      ],
       module: {
         rules: [
           {
