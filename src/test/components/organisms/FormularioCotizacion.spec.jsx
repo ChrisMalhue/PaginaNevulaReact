@@ -1,5 +1,5 @@
 import { StrictMode } from 'react';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { FormularioCotizacion } from '../../../components/organisms/FormularioCotizacion';
 
 const escribir = (etiqueta, valor) =>
@@ -99,9 +99,8 @@ describe('FormularioCotizacion (organism)', () => {
     await waitFor(() => expect(screen.getByLabelText('Nombre').value).toBe(''));
   });
 
-  it('pide confirmación antes de eliminar una cotización y muestra aviso al borrarla', async () => {
+  it('pide confirmación en un cuadro antes de eliminar una cotización y muestra aviso al borrarla', async () => {
     activarSesionUsuario();
-    spyOn(window, 'confirm').and.returnValue(true);
     const fetchSpy = spyOn(window, 'fetch').and.callFake((url, opts) => {
       if (opts?.method === 'DELETE') {
         return Promise.resolve({ ok: true, status: 204 });
@@ -130,9 +129,40 @@ describe('FormularioCotizacion (organism)', () => {
     const btnEliminar = await screen.findByRole('button', { name: 'Eliminar' });
     fireEvent.click(btnEliminar);
 
-    expect(window.confirm).toHaveBeenCalled();
+    // se abre el cuadro de confirmación y todavía no se borra nada
+    const cuadro = within(await screen.findByRole('dialog'));
+    expect(cuadro.getByText(/¿Seguro que quieres eliminar la cotización de Maria Soto/)).toBeTruthy();
+    expect(fetchSpy.calls.all().some((c) => c.args[1]?.method === 'DELETE')).toBeFalse();
+
+    fireEvent.click(cuadro.getByRole('button', { name: 'Eliminar' }));
     expect(await screen.findByText('La cotización fue eliminada correctamente.')).toBeTruthy();
     expect(fetchSpy.calls.all().some((c) => c.args[1]?.method === 'DELETE')).toBeTrue();
+  });
+
+  it('"Cancelar" en el cuadro de confirmación no elimina la cotización', async () => {
+    activarSesionUsuario();
+    const fetchSpy = spyOn(window, 'fetch').and.returnValue(
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            _embedded: {
+              cotizaciones: [
+                { id: 15, nombre: 'Maria Soto', telefono: '+56987654321', fechaEvento: '2099-11-20', descripcion: 'Matrimonio' },
+              ],
+            },
+          }),
+      })
+    );
+
+    render(<FormularioCotizacion />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar' }));
+    const cuadro = within(await screen.findByRole('dialog'));
+    fireEvent.click(cuadro.getByRole('button', { name: 'Cancelar' }));
+
+    expect(fetchSpy.calls.all().some((c) => c.args[1]?.method === 'DELETE')).toBeFalse();
+    expect(screen.queryByText('La cotización fue eliminada correctamente.')).toBeNull();
   });
 
   describe('lista de cotizaciones: cargando y errores', () => {

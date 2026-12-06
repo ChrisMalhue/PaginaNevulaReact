@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Modal } from 'react-bootstrap';
 import { Caluga } from '../atoms/Caluga';
 import Text from '../atoms/Text';
 import Button from '../atoms/Button';
@@ -38,6 +39,8 @@ export function FormularioCotizacion() {
   const [avisoLista, setAvisoLista] = useState(null);
   const [errorEliminar, setErrorEliminar] = useState(null);
   const [eliminandoId, setEliminandoId] = useState(null);
+  // cotización que se está por eliminar: mientras no sea null se muestra el cuadro de confirmación
+  const [cotizacionPorEliminar, setCotizacionPorEliminar] = useState(null);
   const [intento, setIntento] = useState(0); // sube al pulsar "Reintentar" y vuelve a pedir la lista
 
   useEffect(() => {
@@ -122,12 +125,8 @@ export function FormularioCotizacion() {
 
   const manejarEliminar = async (cotizacion) => {
     if (eliminandoId !== null) return;
-    const fechaTexto = formatearFecha(cotizacion.fechaEvento);
-    const confirmado = window.confirm(
-      `¿Seguro que quieres eliminar la cotización de ${cotizacion.nombre}${fechaTexto ? ` (${fechaTexto})` : ''}? Esta acción no se puede deshacer.`
-    );
-    if (!confirmado) return;
 
+    setCotizacionPorEliminar(null);
     setEliminandoId(cotizacion.id);
     setErrorEliminar(null);
     setAvisoLista(null);
@@ -262,7 +261,7 @@ export function FormularioCotizacion() {
                       size="sm"
                       className="cotizacion-card-eliminar"
                       disabled={eliminandoId === cot.id}
-                      onClick={() => manejarEliminar(cot)}
+                      onClick={() => setCotizacionPorEliminar(cot)}
                     >
                       {eliminandoId === cot.id ? 'Eliminando…' : 'Eliminar'}
                     </Button>
@@ -273,6 +272,30 @@ export function FormularioCotizacion() {
           </Caluga>
         )}
       </Caluga>
+
+      <Modal
+        show={cotizacionPorEliminar !== null}
+        onHide={() => setCotizacionPorEliminar(null)}
+        centered
+        data-bs-theme="dark"
+      >
+        <Modal.Header closeButton>
+          <Modal.Title>Eliminar cotización</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          ¿Seguro que quieres eliminar la cotización de {cotizacionPorEliminar?.nombre}
+          {cotizacionPorEliminar?.fechaEvento ? ` (${formatearFecha(cotizacionPorEliminar.fechaEvento)})` : ''}?
+          Esta acción no se puede deshacer.
+        </Modal.Body>
+        <Modal.Footer>
+          <Button type="button" variant="outline-light" onClick={() => setCotizacionPorEliminar(null)}>
+            Cancelar
+          </Button>
+          <Button type="button" variant="danger" onClick={() => manejarEliminar(cotizacionPorEliminar)}>
+            Eliminar
+          </Button>
+        </Modal.Footer>
+      </Modal>
     </Caluga>
   );
 }
