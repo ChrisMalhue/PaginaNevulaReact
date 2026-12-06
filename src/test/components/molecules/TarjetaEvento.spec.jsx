@@ -1,4 +1,4 @@
-import { render as renderBase, screen } from '@testing-library/react';
+import { render as renderBase, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { TarjetaEvento } from '../../../components/molecules/TarjetaEvento';
 
@@ -34,17 +34,15 @@ describe('TarjetaEvento (molecule)', () => {
     expect(screen.queryByRole('button', { name: /(Editar|Eliminar) evento/ })).toBeNull();
   });
 
-  it('llama a onToggleRecordatorio con la campanita, a onEditar con el botón de editar y a onEliminar solo si el admin confirma', () => {
+  it('llama a onToggleRecordatorio con la campanita y a onEditar con el botón de editar', () => {
     const onToggle = jasmine.createSpy('onToggle');
     const onEditar = jasmine.createSpy('onEditar');
-    const onEliminar = jasmine.createSpy('onEliminar');
-    const confirmar = spyOn(window, 'confirm');
     render(
       <TarjetaEvento
         {...eventoProgramado}
         onToggleRecordatorio={onToggle}
         onEditar={onEditar}
-        onEliminar={onEliminar}
+        onEliminar={() => {}}
       />
     );
 
@@ -53,13 +51,30 @@ describe('TarjetaEvento (molecule)', () => {
 
     screen.getByRole('button', { name: 'Editar evento Casa Test' }).click();
     expect(onEditar).toHaveBeenCalledWith(7);
+  });
 
-    confirmar.and.returnValue(false);
-    screen.getByRole('button', { name: 'Eliminar evento Casa Test' }).click();
+  it('al apretar "Eliminar evento" se abre un cuadro de confirmación y "Cancelar" no elimina', () => {
+    const onEliminar = jasmine.createSpy('onEliminar');
+    render(<TarjetaEvento {...eventoProgramado} onEliminar={onEliminar} />);
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar evento Casa Test' }));
+
+    const cuadro = within(screen.getByRole('dialog'));
+    expect(cuadro.getByText('¿Seguro que quieres eliminar el evento en Casa Test?')).toBeTruthy();
+
+    fireEvent.click(cuadro.getByRole('button', { name: 'Cancelar' }));
     expect(onEliminar).not.toHaveBeenCalled();
+  });
 
-    confirmar.and.returnValue(true);
-    screen.getByRole('button', { name: 'Eliminar evento Casa Test' }).click();
+  it('en el cuadro de confirmación, "Eliminar" llama a onEliminar con el id del evento', () => {
+    const onEliminar = jasmine.createSpy('onEliminar');
+    render(<TarjetaEvento {...eventoProgramado} onEliminar={onEliminar} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar evento Casa Test' }));
+    const cuadro = within(screen.getByRole('dialog'));
+    fireEvent.click(cuadro.getByRole('button', { name: 'Eliminar' }));
+
     expect(onEliminar).toHaveBeenCalledWith(7);
   });
 

@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { Caluga } from '../atoms/Caluga';
 import Image from '../atoms/Image';
 import Button from '../atoms/Button';
 import { FaBell, FaRegBell } from 'react-icons/fa6';
+import { Modal } from 'react-bootstrap';
 import { Texts } from './Texts';
 import { esProximo, formatearFecha } from '../../logic/fechasEventos';
 import '../../styles/components/molecules/TarjetaEvento.css';
@@ -25,11 +27,13 @@ export function TarjetaEvento({
   // la campanita solo aparece en eventos que estén programados
   const mostrarCampana = onToggleRecordatorio && esProximo({ estado, fecha });
   const textoCampana = recordatorioActivo ? 'Quitar recordatorio' : 'Recordarme este evento';
+
   // eliminar y editar aparecen cuando quien mira es admin
-  const eliminar = () => {
-    if (window.confirm(`¿Seguro que quieres eliminar el evento en ${local}?`)) {
-      onEliminar(id);
-    }
+  // el cuadro de confirmación se muestra al medio de la pantalla
+  const [confirmando, setConfirmando] = useState(false);
+  const confirmarEliminar = () => {
+    setConfirmando(false);
+    onEliminar(id);
   };
 
   const datos = [
@@ -92,7 +96,7 @@ export function TarjetaEvento({
               variant="outline-danger"
               size="sm"
               className="evento-eliminar-boton"
-              onClick={eliminar}
+              onClick={() => setConfirmando(true)}
               aria-label={`Eliminar evento ${local}`}
             >
               Eliminar evento
@@ -100,6 +104,23 @@ export function TarjetaEvento({
           )}
         </Caluga>
       )}
+
+      {onEliminar && (
+        <Modal show={confirmando} onHide={() => setConfirmando(false)} centered data-bs-theme="dark">
+          <Modal.Header closeButton>
+            <Modal.Title>Eliminar evento</Modal.Title>
+          </Modal.Header>
+          <Modal.Body>¿Seguro que quieres eliminar el evento en {local}?</Modal.Body>
+          <Modal.Footer>
+            <Button type="button" variant="outline-light" onClick={() => setConfirmando(false)}>
+              Cancelar
+            </Button>
+            <Button type="button" variant="danger" onClick={confirmarEliminar}>
+              Eliminar
+            </Button>
+          </Modal.Footer>
+        </Modal>
+      )}
     </Caluga>
   );
-}
+}
