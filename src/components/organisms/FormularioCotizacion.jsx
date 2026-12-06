@@ -3,6 +3,8 @@ import { Caluga } from '../atoms/Caluga';
 import Text from '../atoms/Text';
 import Button from '../atoms/Button';
 import { CampoFormulario } from '../molecules/CampoFormulario';
+import { AvisoEstado } from '../molecules/AvisoEstado';
+import { describirError } from '../../logic/errores';
 import { valoresIniciales, validarCotizacion } from '../../logic/validarCotizacion';
 import { estaLogueado, esAdmin } from '../../logic/sesion';
 import {
@@ -30,10 +32,13 @@ export function FormularioCotizacion() {
   const [estadoEnvio, setEstadoEnvio] = useState(null); // { tipo: 'ok' | 'error', mensaje }
 
   const [cotizaciones, setCotizaciones] = useState([]);
-  const [cargandoLista, setCargandoLista] = useState(false);
+  // arranca en true con sesión: así no se ve "Aún no hay cotizaciones" en el primer dibujo, antes de pedir la lista
+  const [cargandoLista, setCargandoLista] = useState(() => estaLogueado());
   const [errorLista, setErrorLista] = useState(null);
   const [avisoLista, setAvisoLista] = useState(null);
+  const [errorEliminar, setErrorEliminar] = useState(null);
   const [eliminandoId, setEliminandoId] = useState(null);
+  const [intento, setIntento] = useState(0); // sube al pulsar "Reintentar" y vuelve a pedir la lista
 
   useEffect(() => {
     if (!logueado) {
@@ -49,12 +54,15 @@ export function FormularioCotizacion() {
       .then((lista) => setCotizaciones(lista))
       .catch((err) => {
         if (err.name === 'AbortError') return;
-        setErrorLista(err?.message || 'No se pudieron cargar las cotizaciones.');
+        setErrorLista(describirError(err, 'cargar las cotizaciones'));
       })
-      .finally(() => setCargandoLista(false));
+      // una petición cancelada (React en desarrollo ejecuta el efecto dos veces) no debe apagar el "cargando" de la siguiente
+      .finally(() => {
+        if (!controller.signal.aborted) setCargandoLista(false);
+      });
 
     return () => controller.abort();
-  }, [logueado]);
+  }, [logueado, intento]);
 
   const manejarCambio = (e) => {
     const { name, value } = e.target;
@@ -121,14 +129,14 @@ export function FormularioCotizacion() {
     if (!confirmado) return;
 
     setEliminandoId(cotizacion.id);
-    setErrorLista(null);
+    setErrorEliminar(null);
     setAvisoLista(null);
     try {
       await eliminarCotizacionApi(cotizacion.id);
       setCotizaciones((prev) => prev.filter((c) => c.id !== cotizacion.id));
       setAvisoLista('La cotización fue eliminada correctamente.');
     } catch (err) {
-      setErrorLista(err?.message || 'No se pudo eliminar la cotización.');
+      setErrorEliminar(describirError(err, 'eliminar la cotización'));
     } finally {
       setEliminandoId(null);
     }
@@ -198,7 +206,11 @@ export function FormularioCotizacion() {
             </Text>
 
             {cargandoLista && (
-              <Text variant="p" className="cotizaciones-estado">Cargando cotizaciones…</Text>
+              <AvisoEstado
+                mensaje={admin
+                  ? 'Cargando cotizaciones… Si el servidor estaba en reposo, puede tardar unos segundos.'
+                  : 'Cargando tus cotizaciones… Si el servidor estaba en reposo, puede tardar unos segundos.'}
+              />
             )}
 
             {avisoLista && (
@@ -208,9 +220,19 @@ export function FormularioCotizacion() {
             )}
 
             {errorLista && (
-              <Caluga className="cotizacion-mensaje-error" role="alert">
-                <Text variant="p">{errorLista}</Text>
-              </Caluga>
+              <AvisoEstado tipo="error" mensaje={errorLista}>
+                <Button type="button" variant="outline-light" size="sm" onClick={() => setIntento((n) => n + 1)}>
+                  Reintentar
+                </Button>
+              </AvisoEstado>
+            )}
+
+            {errorEliminar && (
+              <AvisoEstado tipo="error" mensaje={errorEliminar}>
+                <Button type="button" variant="outline-light" size="sm" onClick={() => setErrorEliminar(null)}>
+                  Cerrar
+                </Button>
+              </AvisoEstado>
             )}
 
             {!cargandoLista && !errorLista && cotizaciones.length === 0 && (

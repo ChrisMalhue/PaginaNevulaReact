@@ -59,3 +59,24 @@ describe('Eventos (page - Recordatorios)', () => {
     expect(fetchSpy.calls.allArgs().some(([url, opts]) => String(url).includes('/api/recordatorios-evento/77') && opts?.method === 'DELETE')).toBeTrue();
   });
 });
+
+describe('Eventos (page - errores visibles)', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+  it('si falla la campanita muestra el error en pantalla', async () => {
+    activarSesionUsuario();
+    spyOn(window, 'fetch').and.callFake(async (url, opts) => {
+      const ruta = new URL(String(url), window.location.origin).pathname;
+      const metodo = opts?.method || 'GET';
+      if (ruta === '/api/recordatorios' && metodo === 'GET') return respuesta({ _embedded: { recordatorios: [{ id: 5, usuario: { id: 2 } }] } });
+      if (ruta === '/api/recordatorios-evento' && metodo === 'GET') return respuesta({ _embedded: { recordatoriosEvento: [] } });
+      return respuesta({ mensaje: 'caído' }, 500);
+    });
+    renderEventos();
+    await act(async () => { await Promise.resolve(); });
+    await act(async () => { fireEvent.click(screen.getByLabelText('Recordarme este evento')); });
+    await act(async () => { await Promise.resolve(); });
+    const alerta = screen.getAllByRole("alert").find((a) => a.textContent.includes('No se pudo actualizar el recordatorio'));
+    expect(alerta).toBeTruthy();
+  });
+});

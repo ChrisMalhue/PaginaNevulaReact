@@ -11,7 +11,9 @@ import Button from '../components/atoms/Button';
 import { useEventos } from '../context/EventosContext';
 import { formatearFecha } from '../logic/fechasEventos';
 import { descripcionEvento } from '../logic/seo';
+import { rutaDj } from '../logic/djs';
 import '../styles/pages/EventoDetalle.css';
+import '../styles/pages/PaginaError.css';
 
 const VOLVER = '/eventos#fotos';
 
@@ -40,8 +42,9 @@ function EventoDetalle() {
   if (!evento && error) {
     return (
       <Caluga Component="section" className="evento-detalle" data-bs-theme="dark">
+        <Seo titulo="Error al cargar el evento" descripcion="No se pudo cargar la información del evento." noindex />
         <Caluga className="evento-detalle-contenido evento-detalle-vacio" role="alert">
-          <Text variant="h1" className="evento-detalle-titulo">No se pudo conectar con el servidor</Text>
+          <Text variant="h1" className="evento-detalle-titulo">No se pudo cargar el evento</Text>
           <Text variant="p">{error}</Text>
           <Button type="button" className="evento-detalle-comprar mb-3" onClick={recargar}>
             Reintentar
@@ -59,6 +62,7 @@ function EventoDetalle() {
       <Caluga Component="section" className="evento-detalle" data-bs-theme="dark">
         <Seo titulo="Evento no encontrado" descripcion="Este evento no existe o ya no está disponible." noindex />
         <Caluga className="evento-detalle-contenido evento-detalle-vacio">
+          <Text variant="p" className="pagina-error-codigo" aria-hidden="true">404</Text>
           <Text variant="h1" className="evento-detalle-titulo">Evento no encontrado</Text>
           <Text variant="p">Puede que el evento ya no exista o que el enlace sea incorrecto.</Text>
           <RouterLink to={VOLVER} className="evento-detalle-volver">← Volver a la galería</RouterLink>
@@ -114,7 +118,18 @@ function EventoDetalle() {
                 <Text variant="h2" className="evento-detalle-etiqueta">Line-up</Text>
                 <List className="evento-detalle-lineup">
                   {lineup.map((dj) => (
-                    <ListItem key={dj} className="evento-detalle-dj">{dj}</ListItem>
+                    <ListItem key={dj} className="evento-detalle-dj">
+                      {rutaDj(dj) ? (
+                        <RouterLink
+                          to={rutaDj(dj)}
+                          className="evento-detalle-dj-enlace"
+                          aria-label={`Ver los eventos de ${dj}`}
+                          title={`Ver los eventos de ${dj}`}
+                        >
+                          {dj}
+                        </RouterLink>
+                      ) : dj}
+                    </ListItem>
                   ))}
                 </List>
               </Caluga>

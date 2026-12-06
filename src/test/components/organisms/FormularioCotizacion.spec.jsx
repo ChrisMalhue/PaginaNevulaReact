@@ -1,4 +1,5 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { FormularioCotizacion } from '../../../components/organisms/FormularioCotizacion';
 
 const escribir = (etiqueta, valor) =>
@@ -132,5 +133,59 @@ describe('FormularioCotizacion (organism)', () => {
     expect(window.confirm).toHaveBeenCalled();
     expect(await screen.findByText('La cotización fue eliminada correctamente.')).toBeTruthy();
     expect(fetchSpy.calls.all().some((c) => c.args[1]?.method === 'DELETE')).toBeTrue();
+  });
+
+  describe('lista de cotizaciones: cargando y errores', () => {
+    const respuesta = (datos, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => datos });
+    const activarAdmin = () => {
+      localStorage.setItem('logueado', 'true');
+      localStorage.setItem('usuarioActivo', 'admin');
+      localStorage.setItem('jwtToken', 'token-admin');
+      localStorage.setItem('sesionDatos', JSON.stringify({ id: 1, nombreUsuario: 'admin', correo: 'admin@nevula.cl', rol: 'ADMIN' }));
+    };
+
+    it('el admin ve "Cargando cotizaciones…" y luego la lista', async () => {
+      activarAdmin();
+      let resolver;
+      spyOn(window, 'fetch').and.returnValue(new Promise((r) => { resolver = r; }));
+      render(<FormularioCotizacion />);
+      expect(screen.getAllByRole('status').some((el) => el.textContent.includes('Cargando cotizaciones'))).toBeTrue();
+      resolver(respuesta({ _embedded: { cotizaciones: [{ id: 1, nombre: 'Ana', telefono: '+56911111111', fechaEvento: '2099-01-02', descripcion: 'Boda' }] } }));
+      await waitFor(() => expect(screen.getByText('Ana')).toBeTruthy());
+      expect(screen.queryByText(/Cargando cotizaciones/)).toBeNull();
+    });
+
+    it('si falla la carga muestra el error con botón Reintentar que vuelve a pedir la lista', async () => {
+      activarAdmin();
+      const fetchSpy = spyOn(window, 'fetch').and.returnValues(
+        Promise.resolve(respuesta({ mensaje: 'caído' }, 500)),
+        Promise.resolve(respuesta({ _embedded: { cotizaciones: [] } }))
+      );
+      render(<FormularioCotizacion />);
+      await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('No se pudo cargar las cotizaciones'));
+      fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+      await waitFor(() => expect(screen.getByText('Aún no hay cotizaciones registradas.')).toBeTruthy());
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('en StrictMode (doble efecto) el "cargando" no se apaga antes de que llegue la lista', async () => {
+      activarAdmin();
+      let resolver;
+      let llamadas = 0;
+      spyOn(window, 'fetch').and.callFake((url, opts) => {
+        llamadas += 1;
+        // la primera petición se cancela (como hace StrictMode); la segunda queda pendiente
+        if (llamadas === 1) {
+          return new Promise((_, rechazar) => opts.signal.addEventListener('abort', () => rechazar(new DOMException('abortada', 'AbortError'))));
+        }
+        return new Promise((r) => { resolver = r; });
+      });
+      render(<StrictMode><FormularioCotizacion /></StrictMode>);
+      await act(async () => { await Promise.resolve(); });
+      expect(screen.queryByText('Aún no hay cotizaciones registradas.')).toBeNull();
+      expect(screen.getAllByRole('status').some((el) => el.textContent.includes('Cargando cotizaciones'))).toBeTrue();
+      resolver(respuesta({ _embedded: { cotizaciones: [] } }));
+      await waitFor(() => expect(screen.getByText('Aún no hay cotizaciones registradas.')).toBeTruthy());
+    });
   });
 });

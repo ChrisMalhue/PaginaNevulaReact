@@ -3,14 +3,17 @@ import { useLocation } from 'react-router-dom';
 import { Caluga } from '../components/atoms/Caluga';
 import Text from '../components/atoms/Text';
 import { Seo } from '../components/atoms/Seo';
+import Button from '../components/atoms/Button';
 import { List } from '../components/atoms/List';
 import { ListItem } from '../components/atoms/ListItem';
 import { TarjetaEvento } from '../components/molecules/TarjetaEvento';
+import { AvisoEstado } from '../components/molecules/AvisoEstado';
 import { FormularioEvento } from '../components/organisms/FormularioEvento';
 import { comoTrabajamos } from '../data/comoTrabajamos';
 import { useEventos } from '../context/EventosContext';
 import { estaLogueado, esAdmin } from '../logic/sesion';
 import { esProximo } from '../logic/fechasEventos';
+import { describirError } from '../logic/errores';
 import {
   obtenerOCrearListaRecordatorios,
   obtenerRecordatoriosEventoApi,
@@ -25,7 +28,9 @@ function Eventos() {
   const logueado = estaLogueado();
 
   // la lista vive en el context para que la página de detalle vea los mismos eventos
-  const { eventos: listaEventos, agregarEvento, eliminarEvento: quitarEvento, actualizarEvento } = useEventos();
+  const { eventos: listaEventos, cargando, error: errorCarga, recargar, agregarEvento, eliminarEvento: quitarEvento, actualizarEvento } = useEventos();
+  // errores de acciones (eliminar, recordatorios) para mostrarlos en pantalla en vez de fallar en silencio
+  const [errorAccion, setErrorAccion] = useState(null);
   // evento que el admin está editando en el formulario (null = el formulario agrega uno nuevo)
   const [eventoEditando, setEventoEditando] = useState(null);
 
@@ -60,6 +65,7 @@ function Eventos() {
       })
       .catch((err) => {
         if (err.name === 'AbortError') return;
+        setErrorAccion(describirError(err, 'cargar tus recordatorios'));
       });
 
     return () => controller.abort();
@@ -73,10 +79,15 @@ function Eventos() {
 
   // solo el admin puede borrar eventos
   const admin = esAdmin();
-  const eliminarEvento = (id) => {
-    quitarEvento(id);
-    // Si justo se estaba editando el evento que se borró, se cierra la edición
-    if (eventoEditando?.id === id) setEventoEditando(null);
+  const eliminarEvento = async (id) => {
+    setErrorAccion(null);
+    try {
+      await quitarEvento(id);
+      // Si justo se estaba editando el evento que se borró, se cierra la edición
+      if (eventoEditando?.id === id) setEventoEditando(null);
+    } catch (err) {
+      setErrorAccion(describirError(err, 'eliminar el evento'));
+    }
   };
 
   // editar: el formulario de abajo se carga con el evento elegido (solo admin)
@@ -84,14 +95,16 @@ function Eventos() {
     setEventoEditando(listaEventos.find((evento) => evento.id === id) || null);
     document.getElementById('agregar-evento')?.scrollIntoView({ behavior: 'smooth' });
   };
-  const guardarEdicion = (editado) => {
-    actualizarEvento(editado);
+  // si falla, el error sube al formulario, que lo muestra junto a los campos
+  const guardarEdicion = async (editado) => {
+    await actualizarEvento(editado);
     setEventoEditando(null);
   };
 
   const alternarRecordatorio = async (eventoId) => {
     if (!logueado || alternandoId !== null) return;
 
+    setErrorAccion(null);
     const recordatorioEventoId = recordatoriosMap[eventoId];
     setAlternandoId(eventoId);
 
@@ -117,8 +130,9 @@ function Eventos() {
           setRecordatoriosMap((prev) => ({ ...prev, [eventoId]: creado.id }));
         }
       }
-    } catch {
-      // si falla la petición, el estado visual permanece consistente con el backend
+    } catch (err) {
+      // el estado visual no cambia (sigue igual que el back) y se avisa al usuario
+      setErrorAccion(describirError(err, 'actualizar el recordatorio'));
     } finally {
       setAlternandoId(null);
     }
@@ -159,6 +173,24 @@ function Eventos() {
       {/* Galería de eventos */}
       <Caluga Component="section" id="fotos" className="galeria-eventos">
         <Text variant="h1" className="h2 galeria-eventos-titulo">Galería de eventos</Text>
+
+        {/* estados visibles: cargando, error al cargar y error de acciones */}
+        {cargando && listaEventos.length === 0 && (
+          <AvisoEstado mensaje="Cargando eventos… Si el servidor estaba en reposo, puede tardar unos segundos." />
+        )}
+        {errorCarga && (
+          <AvisoEstado tipo="error" mensaje={errorCarga}>
+            <Button type="button" variant="outline-light" size="sm" onClick={recargar}>Reintentar</Button>
+          </AvisoEstado>
+        )}
+        {errorAccion && (
+          <AvisoEstado tipo="error" mensaje={errorAccion}>
+            <Button type="button" variant="outline-light" size="sm" onClick={() => setErrorAccion(null)}>Cerrar</Button>
+          </AvisoEstado>
+        )}
+        {!cargando && !errorCarga && listaEventos.length === 0 && (
+          <Text variant="p" className="mis-recordatorios-vacio">Aún no hay eventos publicados.</Text>
+        )}
         <Caluga className="galeria-eventos-grid">
           {listaEventos.map((evento) => (
             <TarjetaEvento

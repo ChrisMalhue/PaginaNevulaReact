@@ -1,5 +1,6 @@
 import { NOMBRE_SITIO, DESCRIPCION_INICIO, REDES, SITE_URL } from '../config/seo';
 import { formatearFecha } from './fechasEventos';
+import { slugDj } from './djs';
 
 // "/eventos" -> "https://dominio.cl/eventos". Sin dominio conocido devuelve '' (no se inventa una URL).
 // Una URL que ya es completa (la imagen de un evento agregado por el admin) se deja tal cual.
@@ -56,4 +57,26 @@ export function descripcionEvento({ local, fecha, horaInicio, horaTermino, lineu
   if (lineup.length > 0) partes.push(`Line-up: ${lineup.join(', ')}.`);
   if (genero) partes.push(`Género: ${genero}.`);
   return recortarDescripcion(partes.join(' '));
+}
+
+// Datos estructurados de la página de un DJ: quién es y en qué eventos (con fecha) se presentó
+export function jsonLdDj(nombre, eventos = [], base = SITE_URL) {
+  const url = urlAbsoluta(`/djs/${slugDj(nombre)}`, base);
+  const presentaciones = eventos
+    .filter((evento) => evento.fecha)
+    .map((evento) => ({
+      '@type': 'Event',
+      name: `Evento de Nevula en ${evento.local}`,
+      startDate: evento.fecha,
+      location: { '@type': 'Place', name: evento.local },
+      ...(urlAbsoluta(`/eventos/${evento.id}`, base) && { url: urlAbsoluta(`/eventos/${evento.id}`, base) }),
+    }));
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Person',
+    name: nombre,
+    jobTitle: 'DJ',
+    ...(url && { url }),
+    ...(presentaciones.length > 0 && { performerIn: presentaciones }),
+  };
 }

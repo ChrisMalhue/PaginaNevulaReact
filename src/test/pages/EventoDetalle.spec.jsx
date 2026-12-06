@@ -117,4 +117,9 @@ describe('EventoDetalle (page)', () => {
     expect(document.title).toBe('Evento no encontrado | Nevula');
     expect(document.head.querySelector('meta[name="robots"]').getAttribute('content')).toBe('noindex, nofollow');
   });
+  it('cada DJ del line-up enlaza a su página de eventos', () => {
+    renderDetalle('/eventos/20');
+    expect(screen.getByRole('link', { name: 'Ver los eventos de DJ Uno' }).getAttribute('href')).toBe('/djs/dj-uno');
+    expect(screen.getByRole('link', { name: 'Ver los eventos de DJ Dos' }).getAttribute('href')).toBe('/djs/dj-dos');
+  });
 });

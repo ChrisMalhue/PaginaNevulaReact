@@ -1,0 +1,27 @@
+/* avisos de carga y error (centrados y con el tema oscuro del sitio) */
+.aviso-estado {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  max-width: 640px;
+  margin: 0 auto 2rem;
+  padding: 2rem 1.5rem;
+  background: #202024;
+  border-radius: 16px;
+  color: #c9c9d1;
+  text-align: center;
+}
+
+.aviso-estado-texto {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.aviso-estado-spinner {
+  color: #c9a6ff;
+}
+
+.aviso-estado-error {
+  border: 1px solid #8b2a4a;
+}

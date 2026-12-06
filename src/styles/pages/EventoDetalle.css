@@ -101,6 +101,28 @@
   font-size: 1.05rem;
 }
 
+/* el enlace ocupa toda la píldora para que se pueda hacer clic en cualquier parte */
+.evento-detalle-dj:has(.evento-detalle-dj-enlace) {
+  padding: 0;
+}
+
+.evento-detalle-dj-enlace {
+  display: block;
+  padding: 0.35rem 0.9rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.evento-detalle-dj:hover {
+  background: #5c003d;
+}
+
+.evento-detalle-dj-enlace:hover,
+.evento-detalle-dj-enlace:focus-visible {
+  color: #fff;
+  text-decoration: underline;
+}
+
 .evento-detalle-vacio {
   text-align: center;
   color: #c9c9d1;

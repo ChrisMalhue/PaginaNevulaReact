@@ -7,6 +7,7 @@ import {
   actualizarEventoEnApi,
   eliminarEventoEnApi,
 } from '../api/eventos';
+import { describirError } from '../logic/errores';
 import { leerEventosCache, guardarEventosCache } from '../logic/cacheEventos';
 
 // guarda la lista de eventos por encima de las rutas, así no se pierde al pasar
@@ -35,7 +36,8 @@ export function EventosProvider({ eventosIniciales = eventosData, cargarDesdeApi
       .catch((e) => {
         if (e.name === 'AbortError') return;
         console.error('No se pudieron cargar los eventos:', e);
-        setError(e.message);
+        // mensaje claro según el tipo de fallo (sin conexión, servidor caído...)
+        setError(describirError(e, 'cargar los eventos'));
       })
       .finally(() => {
         if (!controlador.signal.aborted) setCargando(false);
